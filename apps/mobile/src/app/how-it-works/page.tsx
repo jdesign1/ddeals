@@ -72,7 +72,7 @@ export default function HowItWorksPage() {
           transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.24, ease: "easeOut" }}
         >
           <h1 className="sr-only">How Dodgy Deal works</h1>
-          <div className="-mx-5 -mt-6 flex justify-center">
+          <div className="-mx-5 -mt-6 relative aspect-square w-[calc(100%+2.5rem)] overflow-hidden">
             <Image
               src="/how-it-works-dodgy-deal.webp"
               alt="Dodgy Deal mascot spotting a dodgy supermarket deal on his phone beside a shopping basket"
@@ -81,8 +81,13 @@ export default function HowItWorksPage() {
               sizes="100vw"
               preload
               unoptimized
-              className="how-it-works-mascot h-auto w-full max-w-none"
+              className="how-it-works-mascot absolute inset-0 h-full w-full max-w-none object-cover"
             />
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+              <span className="how-it-works-eye how-it-works-eye--left" />
+              <span className="how-it-works-eye how-it-works-eye--right" />
+              <span className="how-it-works-alert-pulse" />
+            </div>
           </div>
 
           <InfoSection id="how-it-works-intro-title" title="Empowering shoppers">

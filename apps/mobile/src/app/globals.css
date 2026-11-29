@@ -1361,7 +1361,90 @@ html[data-theme="dark"] .theme-loader-surface {
   display: block;
 }
 
+.how-it-works-eye {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  width: 10%;
+  height: 8.5%;
+  border-radius: 50%;
+  background: #000;
+  transform: scaleY(0);
+  transform-origin: center;
+  animation: howItWorksEyeBlink 5.8s ease-in-out infinite;
+}
+
+.how-it-works-eye--left {
+  top: 48.6%;
+  left: 39.9%;
+}
+
+.how-it-works-eye--right {
+  top: 48.5%;
+  left: 55.7%;
+  animation-delay: 90ms;
+}
+
+@keyframes howItWorksEyeBlink {
+  0%,
+  89%,
+  100% {
+    transform: scaleY(0);
+  }
+
+  91%,
+  93% {
+    transform: scaleY(1);
+  }
+}
+
+.how-it-works-alert-pulse {
+  position: absolute;
+  top: 29.2%;
+  left: 13.9%;
+  width: 12.4%;
+  aspect-ratio: 1;
+  border: 2px solid rgb(220 38 38 / 68%);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.9);
+  box-shadow: 0 0 0 0 rgb(220 38 38 / 16%);
+  animation: howItWorksAlertPulse 3.8s ease-in-out 450ms infinite;
+}
+
+@keyframes howItWorksAlertPulse {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+    box-shadow: 0 0 0 0 rgb(220 38 38 / 16%);
+  }
+
+  75% {
+    opacity: 0.72;
+    transform: scale(1);
+    box-shadow: 0 0 0 3px rgb(220 38 38 / 13%);
+  }
+
+  84% {
+    opacity: 0;
+    transform: scale(1.18);
+    box-shadow: 0 0 0 7px rgb(220 38 38 / 0%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .how-it-works-eye {
+    animation: none;
+    transform: scaleY(0);
+  }
+
+  .how-it-works-alert-pulse {
+    animation: none;
+    opacity: 0;
+  }
+
   .first-install-exclamation {
     animation: none;
     opacity: 1;
