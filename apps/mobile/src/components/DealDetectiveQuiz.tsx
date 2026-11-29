@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { fetchPriceHistory90d, getAssessmentVerdict, type PriceHistoryPoint } from "@dodgey-deals/shared";
+import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
 import PriceHistoryChart from "@/components/PriceHistoryChart";
@@ -137,7 +138,7 @@ function choiceClass(selected: boolean, revealed: boolean, isCorrect: boolean, i
   return "border-stone-200 bg-stone-50 opacity-70";
 }
 
-export default function DealDetectiveQuiz({
+function DealDetectiveQuizContent({
   quizCase,
   accessToken,
   streakScope,
@@ -457,16 +458,16 @@ export default function DealDetectiveQuiz({
               <p className={`dd-type-control dd-type-control-strong ${correct ? "text-fair-900" : "text-alert-900"}`}>
                 {onboardingMode
                   ? correct ? "Good spotting!" : "Not quite!"
-                  : correct ? "Great call — you spotted it." : "Close call! Not quite."}
+                  : correct ? "Good spotting!" : "Not quite!"}
               </p>
               <p className={`mt-2 text-stone-600 ${onboardingMode ? "dd-type-secondary" : "dd-type-meta leading-4"}`}>
                 {onboardingMode && selectedCandidate
                   ? selectedCandidate.kind === "real"
                     ? "Real Saver — it’s cheaper than its recent prices."
-                    : "Dodgy Deal — it was cheaper in past specials. The other one is the Real Saver."
+                    : "Dodgy Deal — it’s been cheaper before."
                   : accessToken
                     ? scoreResult
-                      ? `This case has been closed. You have ${scoreResult.quiz_correct} correct ${scoreResult.quiz_correct === 1 ? "case" : "cases"} so far.`
+                      ? "Answer saved."
                       : isSubmitting
                         ? "Saving your detective score…"
                         : "Your answer is being checked."
@@ -606,4 +607,17 @@ export default function DealDetectiveQuiz({
       </motion.div>
     </div>
   );
+}
+
+export default function DealDetectiveQuiz(props: DealDetectiveQuizProps) {
+  if (props.onboardingMode) return <DealDetectiveQuizContent {...props} />;
+  const params = new URLSearchParams({
+    leftDealKey: props.quizCase.left.dealKey,
+    rightDealKey: props.quizCase.right.dealKey,
+    questionKind: props.quizCase.questionKind ?? "real",
+  });
+  const expectedSide = props.quizCase.left.kind === (props.quizCase.questionKind ?? "real") ? "left" : "right";
+  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={expectedSide} onClose={props.onDone}>
+    <DealDetectiveQuizContent {...props} />
+  </DailyGameFreshnessGate>;
 }

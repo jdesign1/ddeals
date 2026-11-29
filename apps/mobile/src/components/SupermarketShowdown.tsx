@@ -6,6 +6,7 @@ import { LockKeyhole, Pointer } from "lucide-react";
 import { fetchPriceHistory90d, getAssessmentVerdict } from "@dodgey-deals/shared";
 import type { DealDetectiveQuizResult, DealDetectiveQuizSide, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
 import { dealDetectiveDealKey, issueSupermarketShowdownChallenge, submitSupermarketShowdown } from "@/lib/deal-detective-quiz";
+import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
@@ -32,7 +33,7 @@ interface ShowdownPriceHistoryState {
 
 const PRICE_HISTORY_REVEAL_DELAY_MS = 1_700;
 
-export default function SupermarketShowdown({ showdownCase, accessToken, onDone, onPlayed }: SupermarketShowdownProps) {
+function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlayed }: SupermarketShowdownProps) {
   const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
   const [priceHistoryState, setPriceHistoryState] = useState<ShowdownPriceHistoryState>({
@@ -47,7 +48,6 @@ export default function SupermarketShowdown({ showdownCase, accessToken, onDone,
   const prefersReducedMotion = useReducedMotion();
   const answered = selectedDealKey !== null;
   const selectedSide: DealDetectiveQuizSide | null = selectedDealKey === showdownCase.correctDealKey ? "left" : answered ? "right" : null;
-  const difference = showdownCase.rightDeal.price - showdownCase.leftDeal.price;
   const cheaperStore = showdownCase.leftDeal.store;
   const cheaperPrice = showdownCase.leftDeal.price;
   useEffect(() => {
@@ -291,10 +291,10 @@ export default function SupermarketShowdown({ showdownCase, accessToken, onDone,
                   aria-live="polite"
                 >
                   <p className={`dd-type-control dd-type-control-strong ${selectedSide === showdownCase.correctSide ? "text-fair-900" : "text-alert-900"}`}>
-                    {selectedSide === showdownCase.correctSide ? "Good spotting!" : "Close call!"}
+                    {selectedSide === showdownCase.correctSide ? "Good spotting!" : "Not quite!"}
                   </p>
                   <p className="mt-2 dd-type-secondary leading-5 text-stone-700">
-                    {cheaperStore} has the lowest price at {currency(cheaperPrice)} — {currency(difference)} less than the next cheapest.
+                    {cheaperStore} is cheaper at {currency(cheaperPrice)}.
                   </p>
                   {accessToken && scoreResult && <p className="mt-2 dd-type-meta text-stone-500">{scoreResult.points_awarded > 0 ? "+1 detective point" : "Your score is up to date."}</p>}
                   {accessToken && !scoreResult && isSubmitting && <p className="mt-2 dd-type-meta text-stone-500">Saving your answer…</p>}
@@ -316,4 +316,15 @@ export default function SupermarketShowdown({ showdownCase, accessToken, onDone,
       </div>
     </div>
   );
+}
+
+export default function SupermarketShowdown(props: SupermarketShowdownProps) {
+  const params = new URLSearchParams({
+    leftDealKey: props.showdownCase.leftDealKey,
+    rightDealKey: props.showdownCase.rightDealKey,
+    gameType: "supermarket-showdown",
+  });
+  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={props.showdownCase.correctSide} onClose={props.onDone}>
+    <SupermarketShowdownContent {...props} />
+  </DailyGameFreshnessGate>;
 }

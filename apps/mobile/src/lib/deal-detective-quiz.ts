@@ -437,11 +437,13 @@ export async function issueDealDetectiveChallenge(
     questionKind: quizCase.questionKind ?? "real",
   });
   const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, { cache: "no-store", signal });
-  const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string } | null;
+  const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That case is no longer available.");
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {
     throw new Error("We couldn't confirm that case. Please try again.");
   }
+  const expectedSide = quizCase.left.kind === (quizCase.questionKind ?? "real") ? "left" : "right";
+  if (payload.correct_side !== expectedSide) throw new Error("This game has updated. Please reopen it.");
   return { challenge_token: payload.challenge_token };
 }
 
@@ -455,11 +457,12 @@ export async function issueSupermarketShowdownChallenge(
     gameType: "supermarket-showdown",
   });
   const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, { cache: "no-store", signal });
-  const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string } | null;
+  const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That supermarket comparison is no longer available.");
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {
     throw new Error("We couldn’t confirm that comparison. Please try again.");
   }
+  if (payload.correct_side !== showdownCase.correctSide) throw new Error("This game has updated. Please reopen it.");
   return { challenge_token: payload.challenge_token };
 }
 

@@ -200,7 +200,7 @@ export async function GET(request: Request): Promise<Response> {
     const pair = gameType === "supermarket-showdown"
       ? validateShowdownPair(artifact, leftDealKey, rightDealKey)
       : validateCurrentPair(artifact, leftDealKey, rightDealKey);
-    if (!pair) return jsonError("That case has changed. Please try the next one.", 409);
+    if (!pair) return jsonError("This game has updated. Please reopen it.", 409);
 
     const challenge: QuizChallenge = {
       version: DEAL_DETECTIVE_QUIZ_VERSION,
@@ -215,7 +215,7 @@ export async function GET(request: Request): Promise<Response> {
         : pair.correctSide,
       expiresAt: Date.now() + CHALLENGE_TTL_MS,
     };
-    return Response.json({ challenge_token: createChallengeToken(challenge) }, { headers: NO_STORE_HEADERS });
+    return Response.json({ challenge_token: createChallengeToken(challenge), correct_side: challenge.correctSide }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/challenge signing|not configured|catalogue/i.test(message)) return jsonError("The Deal Detective case is unavailable right now. Please try again later.", 503);
@@ -263,13 +263,13 @@ export async function POST(request: Request): Promise<Response> {
 
     const challenge = readChallengeToken(challengeToken);
     if (!challenge || challenge.leftDealKey !== leftDealKey || challenge.rightDealKey !== rightDealKey || challenge.gameType !== gameType) {
-      return jsonError("That case has changed. Please try the next one.", 409);
+      return jsonError("This game has updated. Please reopen it.", 409);
     }
     if (challenge.gameDate !== newZealandGameDate()) return jsonError("Today’s game has ended. Come back tomorrow for a fresh round.", 409);
 
     const artifact = await getCurrentCatalogue();
-    if (artifact.sourceUpdatedAt === null || String(artifact.sourceUpdatedAt) !== challenge.publicationKey) {
-      return jsonError("That case has changed. Please try the next one.", 409);
+    if (artifact.sourceUpdatedAt === null) {
+      return jsonError("This game has updated. Please reopen it.", 409);
     }
     const pair = challenge.gameType === "supermarket-showdown"
       ? validateShowdownPair(artifact, challenge.leftDealKey, challenge.rightDealKey)
@@ -278,7 +278,7 @@ export async function POST(request: Request): Promise<Response> {
       ? pair.correctSide
       : (pair as NonNullable<ReturnType<typeof validateCurrentPair>>).left.kind === challenge.questionKind ? "left" : "right");
     if (!pair || expectedCorrectSide !== challenge.correctSide) {
-      return jsonError("That case has changed. Please try the next one.", 409);
+      return jsonError("This game has updated. Please reopen it.", 409);
     }
     const accounts = requireAccountsAdmin();
     let { data, error } = await accounts.rpc("record_deal_detective_daily_attempt", {
@@ -314,7 +314,12 @@ export async function POST(request: Request): Promise<Response> {
 
     const quizCorrect = Math.max(0, Number(result.quiz_correct ?? 0));
     const quizAttempts = Math.max(0, Number(result.quiz_attempts ?? 0));
-    const communityStats = await getCommunityTipStats(accounts, account.id);
+    // Scoring has already committed; optional rank enrichment must not make
+    // the client treat a saved daily attempt as an unconsumed game.
+    const communityStats = await getCommunityTipStats(accounts, account.id).catch(() => ({
+      tipsShared: 0,
+      helpfulReceived: 0,
+    }));
     const detectiveRank = getCommunityDetectiveRank(communityStats.tipsShared, communityStats.helpfulReceived, quizCorrect);
 
     return Response.json({
