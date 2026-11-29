@@ -99,6 +99,7 @@ export default function HowItWorksPage() {
                 alt=""
                 width={104}
                 height={101}
+                preload
                 unoptimized
                 className="how-it-works-eye-sprite how-it-works-eye-sprite--left"
               />
@@ -107,6 +108,7 @@ export default function HowItWorksPage() {
                 alt=""
                 width={108}
                 height={112}
+                preload
                 unoptimized
                 className="how-it-works-eye-sprite how-it-works-eye-sprite--right"
               />

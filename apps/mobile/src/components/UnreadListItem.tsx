@@ -66,7 +66,7 @@ export default function UnreadListItem({
           aria-expanded={isSheetOpen}
           className="absolute right-0 top-0 z-30 flex h-11 w-11 cursor-pointer items-start justify-end rounded-full p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-alert-600 focus-visible:ring-offset-1"
         >
-          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-alert-50 text-alert-700 shadow-xs ring-1 ring-alert-200 transition-colors hover:bg-alert-100">
+          <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center text-alert-700">
             <Info className="h-4 w-4" strokeWidth={2.5} />
           </span>
         </button>
