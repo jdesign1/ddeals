@@ -1,135 +1,101 @@
-import { groupCategory, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
+import { groupCategory, matchesAnySelectedStore, type ProductCard, type RecentSpecialPriceDrop } from "@dodgey-deals/shared";
+import type { DidYouKnowSearchTarget } from "./did-you-know.ts";
+import { getNewSpecialDealKey } from "./new-specials.ts";
+import { isVerifiedNinetyDayLow, matchesPublishedPriceDrop } from "./market-watch-evidence.ts";
 
-const DODGY_RECENCY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const MINIMUM_CATEGORY_SAMPLE = 20;
-const CATEGORY_SAMPLE_SHARE = 0.015;
-const CATEGORY_LIMIT = 4;
-const PRICE_EQUALITY_EPSILON = 0.005;
-
-export interface MarketWatchCategory {
-  category: string;
-  real: number;
-  fair: number;
-  dodgy: number;
-  assessed: number;
-  realPercentage: number;
-  fairPercentage: number;
-  dodgyPercentage: number;
-  summary: string;
+export interface MarketWatchCollection {
+  id: string;
+  title: string;
+  description: string;
+  count: number;
+  previews: Pick<ProductCard, "id" | "name" | "image">[];
+  search: DidYouKnowSearchTarget;
+  /** No scrape timestamps: only newly qualifying offers/prices should flag new content. */
+  facts: string[];
 }
-
 export interface MarketWatchStats {
-  assessedOffers: number;
-  realSavers: number;
-  fairDeals: number;
-  dodgyDeals: number;
-  realSaversAtNinetyDayLow: number;
-  realSaversAtNinetyDayLowPercentage: number;
-  recentlyStartedDodgyDeals: number;
-  topCategories: MarketWatchCategory[];
+  cheaper: MarketWatchCollection | null;
+  lows: MarketWatchCollection | null;
+  dodgy: MarketWatchCollection | null;
+  categories: MarketWatchCollection[];
   updatedAt: string | null;
 }
 
-type AssessedDealKind = "real" | "fair" | "dodgy";
-
-function assessedKind(deal: CurrentDeal): AssessedDealKind | null {
-  if (!deal.isOnSpecial) return null;
-  if (deal.dealType === "Real Deal") return "real";
-  if (deal.dealType === "Fair Price") return "fair";
-  if (deal.dealType === "Dodgy Deal") return "dodgy";
-  return null;
+function collection(id: string, title: string, description: string, filter: DidYouKnowSearchTarget["filter"], category = ""): MarketWatchCollection {
+  return { id, title, description, count: 0, previews: [], facts: [], search: { filter, category, sortBy: filter === "dodgy" ? "worst-dodgy" : "biggest-saver", dealKeys: [], preserveSelectedStores: true } };
 }
 
-function isAtNinetyDayLow(deal: CurrentDeal): boolean {
-  return typeof deal.ninetyDayLow === "number"
-    && Number.isFinite(deal.ninetyDayLow)
-    && deal.price <= deal.ninetyDayLow + PRICE_EQUALITY_EPSILON;
-}
-
-function startedWithinLastWeek(deal: CurrentDeal, now: number): boolean {
-  const startedAt = Date.parse(deal.saleStartedAt ?? "");
-  return Number.isFinite(startedAt) && startedAt <= now && startedAt >= now - DODGY_RECENCY_WINDOW_MS;
-}
-
-function asPercentage(value: number, total: number): number {
-  if (total <= 0) return 0;
-  return Math.round((value / total) * 1000) / 10;
-}
-
-function asCategory(category: string, counts: Pick<MarketWatchCategory, "real" | "fair" | "dodgy">): MarketWatchCategory {
-  const assessed = counts.real + counts.fair + counts.dodgy;
-  return {
-    category,
-    ...counts,
-    assessed,
-    realPercentage: asPercentage(counts.real, assessed),
-    fairPercentage: asPercentage(counts.fair, assessed),
-    dodgyPercentage: asPercentage(counts.dodgy, assessed),
-    summary: `${counts.real} of ${assessed} assessed specials are Real Savers`,
-  };
-}
-
-/**
- * Builds the market-wide, offer-level facts used by Market Watch. We count
- * assessed current offers rather than matched product groups: a special at
- * two supermarkets is two distinct shopping opportunities. Unverified rows
- * are deliberately absent from this output, so the UI never has to explain
- * missing history to a shopper.
- */
-export function buildMarketWatchStats(products: readonly ProductCard[], now = Date.now()): MarketWatchStats {
-  let realSavers = 0;
-  let fairDeals = 0;
-  let dodgyDeals = 0;
-  let realSaversAtNinetyDayLow = 0;
-  let recentlyStartedDodgyDeals = 0;
-  let latestTimestamp = 0;
-  const categoryCounts = new Map<string, Pick<MarketWatchCategory, "real" | "fair" | "dodgy">>();
-
+/** One catalogue pass; offer counts match exact-key Search; product previews are deduplicated. */
+export function buildMarketWatchStats(
+  products: readonly ProductCard[],
+  selectedStores: readonly string[] = ["all"],
+  recentPriceDrops: readonly RecentSpecialPriceDrop[] = [],
+  now = Date.now(),
+): MarketWatchStats {
+  const cheaper = collection("cheaper", "Cheaper than last special", "These specials cost less than their last recorded special.", "all");
+  cheaper.search.sortBy = "latest";
+  const lows = collection("lows", "At a 90-day low", "Their lowest recorded price in 90 days.", "real");
+  const dodgy = collection("dodgy", "Dodgy specials", "These have been cheaper before.", "dodgy");
+  const categories = new Map<string, { card: MarketWatchCollection; assessed: number }>();
+  const keys = new Map<MarketWatchCollection, Set<string>>();
+  const drops = new Map(recentPriceDrops.filter((drop) => {
+    const changedAt = Date.parse(drop.changedAt);
+    return changedAt <= now && changedAt >= now - 7 * 86400000;
+  }).map((drop) => [JSON.stringify([drop.productId, drop.storeId]), drop]));
+  let latest = 0;
+  const storeFilters = [...selectedStores];
+  function add(card: MarketWatchCollection, product: ProductCard, key: string, price: number) {
+    const seenKeys = keys.get(card) ?? new Set<string>();
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    keys.set(card, seenKeys);
+    card.search.dealKeys!.push(key);
+    card.count++;
+    // Category rows use artwork and have no unread indicator. Avoid building
+    // thousands of unused fingerprints and preview bookkeeping for those rows.
+    if (!card.search.category) {
+      card.facts.push(JSON.stringify([key, price]));
+      if (card.previews.length < 3 && !card.previews.some((preview) => preview.id === product.id)) {
+        card.previews.push({ id: product.id, name: product.name, image: product.image });
+      }
+    }
+  }
+  const assessedKeys = new Set<string>();
   for (const product of products) {
     const category = groupCategory(product.category, product.name);
     for (const deal of product.currentDeals) {
-      const kind = assessedKind(deal);
-      if (!kind) continue;
-
-      if (kind === "real") {
-        realSavers += 1;
-        if (isAtNinetyDayLow(deal)) realSaversAtNinetyDayLow += 1;
-      } else if (kind === "fair") {
-        fairDeals += 1;
-      } else {
-        dodgyDeals += 1;
-        if (startedWithinLastWeek(deal, now)) recentlyStartedDodgyDeals += 1;
+      if (!matchesAnySelectedStore(deal.store, storeFilters) || deal.isOnSpecial === false) continue;
+      if (!Number.isFinite(deal.price) || deal.price <= 0) continue;
+      const key = getNewSpecialDealKey(product.id, deal.store);
+      const drop = drops.size && deal.sourceProductId && deal.sourceStoreId
+        ? drops.get(JSON.stringify([deal.sourceProductId, deal.sourceStoreId]))
+        : undefined;
+      if (matchesPublishedPriceDrop(deal, drop)) add(cheaper, product, key, deal.price);
+      if (!["Real Deal", "Fair Price", "Dodgy Deal"].includes(deal.dealType)) continue;
+      const observed = Date.parse(deal.specialsVerifiedAt ?? deal.scrapedAt ?? "");
+      if (Number.isFinite(observed)) latest = Math.max(latest, observed);
+      let bucket = categories.get(category);
+      if (!bucket) {
+        bucket = { card: collection(`category:${category}`, category, "Explore Real Savers", "real", category), assessed: 0 };
+        categories.set(category, bucket);
       }
-
-      const current = categoryCounts.get(category) ?? { real: 0, fair: 0, dodgy: 0 };
-      current[kind] += 1;
-      categoryCounts.set(category, current);
-
-      const observedAt = Date.parse(deal.scrapedAt ?? deal.specialsVerifiedAt ?? "");
-      if (Number.isFinite(observedAt)) latestTimestamp = Math.max(latestTimestamp, observedAt);
+      if (!assessedKeys.has(key)) { bucket.assessed++; assessedKeys.add(key); }
+      if (deal.dealType === "Real Deal") add(bucket.card, product, key, deal.price);
+      if (isVerifiedNinetyDayLow(deal)) add(lows, product, key, deal.price);
+      if (deal.dealType === "Dodgy Deal") add(dodgy, product, key, deal.price);
     }
   }
+  const ranked = [...categories.values()].filter(({ card }) => card.count > 0)
+    .sort((a, b) => {
+      // Adequate samples lead; tiny categories cannot win on one good offer.
+      const qualified = Number(b.assessed >= 20) - Number(a.assessed >= 20);
+      return qualified || (b.card.count / b.assessed - a.card.count / a.assessed)
+        || b.card.count - a.card.count || a.card.title.localeCompare(b.card.title);
+    }).map(({ card }) => card);
+  return { cheaper: cheaper.count ? cheaper : null, lows: lows.count ? lows : null, dodgy: dodgy.count ? dodgy : null, categories: ranked, updatedAt: latest ? new Date(latest).toISOString() : null };
+}
 
-  const assessedOffers = realSavers + fairDeals + dodgyDeals;
-  const minimumCategorySample = Math.max(MINIMUM_CATEGORY_SAMPLE, Math.ceil(assessedOffers * CATEGORY_SAMPLE_SHARE));
-  const categories = [...categoryCounts.entries()]
-    .map(([category, counts]) => asCategory(category, counts))
-    .filter((category) => category.assessed >= minimumCategorySample)
-    .sort((left, right) => (
-      right.realPercentage - left.realPercentage
-      || right.assessed - left.assessed
-      || left.category.localeCompare(right.category)
-    ));
-
-  return {
-    assessedOffers,
-    realSavers,
-    fairDeals,
-    dodgyDeals,
-    realSaversAtNinetyDayLow,
-    realSaversAtNinetyDayLowPercentage: asPercentage(realSaversAtNinetyDayLow, realSavers),
-    recentlyStartedDodgyDeals,
-    topCategories: categories.slice(0, CATEGORY_LIMIT),
-    updatedAt: latestTimestamp ? new Date(latestTimestamp).toISOString() : null,
-  };
+export function hasNewMarketWatchFacts(collection: MarketWatchCollection, seen: readonly string[] = []): boolean {
+  const previous = new Set(seen);
+  return collection.facts.some((fact) => !previous.has(fact));
 }

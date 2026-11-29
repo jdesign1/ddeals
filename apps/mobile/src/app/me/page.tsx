@@ -11,9 +11,10 @@ import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
 import StickySubscriptionCta from "@/components/StickySubscriptionCta";
 import { useAuthActions, useAuthStatus } from "@/lib/auth-context";
-import type { DealFilter } from "@/lib/deal-filters";
+import type { DidYouKnowSearchTarget } from "@/lib/did-you-know";
+import { useRecentSpecialPriceDropState } from "@/lib/use-recent-special-price-drops";
 import { getLockedPreviewOpacity } from "@/lib/locked-preview";
-import { useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
+import { useSearchBrowse, useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
 import { useSubscriptionNavigation, useSubscriptionStatus } from "@/lib/subscription-context";
 import { useWatchlistData } from "@/lib/watchlist-context";
 import { buildMarketWatchStats } from "@/lib/market-watch";
@@ -30,7 +31,8 @@ export default function MePage() {
   const { openAuthSheet } = useAuthActions();
   const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
   const { openSubscriptionPage } = useSubscriptionNavigation();
-  const { products, loadingProducts } = useSearchCatalogue();
+  const { products, loadingProducts, cataloguePublicationKey, cataloguePublicationComplete } = useSearchCatalogue();
+  const { selectedStores } = useSearchBrowse();
   const { openSearchForFilter } = useSearchNavigation();
   const { savedProductIds, loadingSavedItems } = useWatchlistData();
   const [isSavingsOpen, setIsSavingsOpen] = useState(false);
@@ -47,12 +49,14 @@ export default function MePage() {
     [activeStatsTab, deferredProducts, savedProductIds, watchlistTopMode],
   );
   const watchlistStatsLocked = !subscriptionLoading && !isPremium;
+  const { drops: recentPriceDrops, initialLoading: priceDropsLoading } = useRecentSpecialPriceDropState(cataloguePublicationKey, cataloguePublicationComplete, activeStatsTab === "market");
   const marketWatchStats = useMemo(
-    () => activeStatsTab === "market" && deferredStatsTab === "market" ? buildMarketWatchStats(deferredProducts) : null,
-    [activeStatsTab, deferredStatsTab, deferredProducts],
+    () => activeStatsTab === "market" && deferredStatsTab === "market" && !priceDropsLoading && !statsWaitingForCatalogue ? buildMarketWatchStats(deferredProducts, selectedStores, recentPriceDrops) : null,
+    [activeStatsTab, deferredStatsTab, deferredProducts, selectedStores, recentPriceDrops, priceDropsLoading, statsWaitingForCatalogue],
   );
-  const openMarketDeals = useCallback((filter: Extract<DealFilter, "real" | "dodgy">) => {
-    openSearchForFilter(filter, { focus: false });
+  const openMarketDeals = useCallback((target: DidYouKnowSearchTarget) => {
+    if (!target.dealKeys?.length) return;
+    openSearchForFilter(target.filter, { ...target, focus: false });
   }, [openSearchForFilter]);
 
   if (authLoading) {
@@ -89,7 +93,7 @@ export default function MePage() {
         )
       ) : (
         <section id="deal-stats-panel-market" role="tabpanel" aria-labelledby="deal-stats-tab-market" className="flex flex-col gap-6 px-5">
-          {marketWatchStats && !loadingProducts && !statsWaitingForCatalogue ? <MarketWatchPanel stats={marketWatchStats} onBrowse={openMarketDeals} /> : <LoadingMascot loading />}
+          {marketWatchStats && !loadingProducts && !statsWaitingForCatalogue && !priceDropsLoading ? <MarketWatchPanel key={`${user.id}:${[...selectedStores].sort().join(",")}`} seenScope={`${user.id}:${[...selectedStores].sort().join(",")}`} stats={marketWatchStats} onBrowse={openMarketDeals} /> : <LoadingMascot loading />}
         </section>
       )}
     </main>

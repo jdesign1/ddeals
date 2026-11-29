@@ -7,6 +7,7 @@ import {
 } from "@dodgey-deals/shared";
 import { matchesDealFilter, type DealFilter } from "./deal-filters.ts";
 import type { CheckDealsSortBy } from "./deal-sorting.ts";
+import { isVerifiedNinetyDayLow, matchesPublishedPriceDrop } from "./market-watch-evidence.ts";
 import { getNewSpecialDealKey } from "./new-specials.ts";
 
 export const DID_YOU_KNOW_MIN_ASSESSED_PRODUCTS = 20;
@@ -19,8 +20,6 @@ export const DID_YOU_KNOW_MIN_HISTORY_SAMPLES = 6;
 export const DID_YOU_KNOW_MIN_HISTORY_DAYS = 45;
 export const DID_YOU_KNOW_MIN_PRICE_DROPS = 3;
 export const DID_YOU_KNOW_FRESH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-const NINETY_DAY_LOW_EPSILON = 0.01;
-const PRICE_MATCH_EPSILON = 0.005;
 
 export type DidYouKnowCardKind =
   | "real-saver-leader"
@@ -156,8 +155,7 @@ function createBuckets(
       const recentPriceDrop = sourceProductId && sourceStoreId
         ? recentPriceDropsBySourceDeal.get(sourceDealKey(sourceProductId, sourceStoreId))
         : undefined;
-      const isRecentPriceDrop = recentPriceDrop !== undefined
-        && Math.abs(recentPriceDrop.currentPrice - deal.price) < PRICE_MATCH_EPSILON;
+      const isRecentPriceDrop = matchesPublishedPriceDrop(deal, recentPriceDrop);
       if (!isAssessedDeal(deal) && !isRecentPriceDrop) continue;
       if (!bucket) {
         bucket = {
@@ -187,13 +185,7 @@ function createBuckets(
       if (!isHistoryReady(deal)) continue;
 
       if (deal.dealType === "Real Deal") {
-        const low = deal.ninetyDayLow;
-        if (
-          (deal.ninetyDayDaysTracked ?? 0) >= 90
-          && Number.isFinite(low)
-          && (low ?? 0) > 0
-          && deal.price <= (low ?? 0) + NINETY_DAY_LOW_EPSILON
-        ) {
+        if (isVerifiedNinetyDayLow(deal)) {
           bucket.ninetyDayLowDealKeys.add(getNewSpecialDealKey(product.id, deal.store));
           hasNinetyDayLow = true;
         }
