@@ -1395,15 +1395,23 @@ html[data-theme="dark"] .theme-loader-surface {
 
 @keyframes howItWorksEyeSpriteBlink {
   0%,
-  79.5%,
-  83.8%,
+  84%,
   100% {
     transform: scaleY(1);
   }
 
-  81%,
-  81.6% {
+  79.5% {
+    transform: scaleY(1);
+    animation-timing-function: linear;
+  }
+
+  80.9%,
+  81.4% {
     transform: scaleY(0.06);
+  }
+
+  81.4% {
+    animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 }
 
