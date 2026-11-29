@@ -283,8 +283,8 @@ export default function DealDetectiveQuiz({
         onClick={() => chooseSide(side)}
         className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border text-left transition-[border-color,background-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 disabled:cursor-default ${choiceClass(isSelected, answered, isCorrect, isSelected)}`}
       >
-        <div className="relative flex h-24 items-center justify-center bg-stone-50 p-2.5">
-          <ProductImage src={candidate.product.image} alt="" width={96} height={96} sizes="96px" className="h-full w-full object-contain" />
+        <div className="relative flex h-32 items-center justify-center bg-stone-50 p-2.5">
+          <ProductImage src={candidate.product.image} alt="" width={128} height={128} sizes="128px" className="h-full w-full object-contain" />
           <span className="absolute left-2 top-2 rounded-full bg-white/95 px-2 py-1 dd-type-meta dd-type-meta-strong text-stone-700 shadow-xs">{side === "left" ? "A" : "B"}</span>
         </div>
         <div className="flex min-h-28 flex-1 flex-col p-3">
@@ -387,7 +387,7 @@ export default function DealDetectiveQuiz({
         )}
       </AnimatePresence>
 
-      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? "pt-14" : ""} ${hideTopImage && !showPriceHistory ? "justify-center" : ""}`}>
+      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-14" : "pt-20") : ""} ${hideTopImage && !showPriceHistory ? "justify-center" : ""}`}>
         {!showPriceHistory ? (
           <div className="text-center">
             <h2

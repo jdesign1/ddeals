@@ -342,7 +342,7 @@ function NewSpecialsModal({
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="flex min-h-full flex-1 flex-col px-5 pb-6 pt-14"
                 >
-                  <div className="-mx-5 -mt-14 mb-5 aspect-[1.1/1] overflow-hidden rounded-t-3xl bg-fair-50">
+                  <div className="-mx-5 -mt-14 mb-5 aspect-[1.05/1] shrink-0 overflow-hidden rounded-t-3xl bg-fair-50">
                     <MascotImage
                       src="/deal-detective-case-mascot-wide.webp"
                       darkSrc="/deal-detective-case-mascot-wide.webp"
