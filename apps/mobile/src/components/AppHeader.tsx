@@ -227,8 +227,8 @@ export default function AppHeader({
                     if (value.length > 0) openSearch();
                   }}
                   onFocus={openSearch}
-                  aria-label="Search Dodgy Deal"
-                  placeholder="Search Dodgy Deal"
+                  aria-label="Search specials"
+                  placeholder="Search specials"
                   className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-700 placeholder:text-stone-400 focus:outline-none"
                   enterKeyHint="search"
                 />
