@@ -19,6 +19,7 @@ import {
 } from "@dodgey-deals/shared";
 import ProductListCard from "@/components/ProductListCard";
 import BrandSearchTile from "@/components/BrandSearchTile";
+import CategorySearchTile from "@/components/CategorySearchTile";
 import LoadingMascot from "@/components/LoadingMascot";
 import BackToTopButton from "@/components/BackToTopButton";
 import ErrorState from "@/components/ErrorState";
@@ -56,6 +57,13 @@ import {
   findBrandSuggestion,
   type BrandSummary,
 } from "@/lib/brand-browse";
+import {
+  buildCategoryBrowseSummary,
+  findCategoryBrowseIntent,
+  findCategoryBrowseSuggestion,
+  productMatchesCategoryBrowseIntent,
+  type CategoryBrowseSummary,
+} from "@/lib/category-browse";
 
 function getSearchEmptyStateTitle(filter: DealFilter) {
   if (filter === "dodgy") return "No Dodgy Deals found right now";
@@ -498,6 +506,8 @@ export default function FullScreenSearch() {
   const [popularCategoryFilter, setPopularCategoryFilter] = useState<string[]>([]);
   const [sessionNewSpecialDealKeys, setSessionNewSpecialDealKeys] = useState<string[] | null>(null);
   const [activeBrandKey, setActiveBrandKey] = useState<string | null>(null);
+  const [activeCategoryIntentId, setActiveCategoryIntentId] = useState<string | null>(null);
+  const fullSearchInputRef = useRef<HTMLInputElement>(null);
 
   // Track the open transition for scroll restoration. The shared deal filter
   // deliberately is not reset here: it must survive full-screen search
@@ -517,12 +527,16 @@ export default function FullScreenSearch() {
       setPopularCategoryFilter(initialCategoryFilter);
       setResultsCategoryFilter(initialCategoryFilter);
       setActiveBrandKey(searchBrandOverride);
+      setActiveCategoryIntentId(null);
     } else if (!isOpen) {
       setSessionNewSpecialDealKeys(null);
       // A deal-card navigation temporarily hides this overlay before the
       // router lands on the deal page. Keep the brand scope for the matching
       // Back action; a normal close clears `returnToSearch` and resets it.
-      if (!returnToSearch) setActiveBrandKey(null);
+      if (!returnToSearch) {
+        setActiveBrandKey(null);
+        setActiveCategoryIntentId(null);
+      }
     }
   }
 
@@ -593,6 +607,12 @@ export default function FullScreenSearch() {
       : findBrandSuggestion(deferredTrimmedQuery, searchBrandSummaries),
     [activeBrandKey, deferredTrimmedQuery, searchBrandSummaries],
   );
+  const activeCategoryIntent = findCategoryBrowseIntent(activeCategoryIntentId);
+  const categoryBrowseSuggestion = useMemo<CategoryBrowseSummary | null>(() => {
+    if (!shouldBuildBrandSummaries || activeCategoryIntentId || brandSuggestion || deferredTrimmedQuery.length < 3) return null;
+    const intent = findCategoryBrowseSuggestion(deferredTrimmedQuery);
+    return intent ? buildCategoryBrowseSummary(products, intent, selectedStores) : null;
+  }, [activeCategoryIntentId, brandSuggestion, deferredTrimmedQuery, products, selectedStores, shouldBuildBrandSummaries]);
 
   // The old dedicated "reset show-all expansion" effect that used to live
   // here (keyed on this exact same dep list: trimmedQuery, selectedStores,
@@ -694,6 +714,7 @@ export default function FullScreenSearch() {
     if (!shouldRenderOverlay || deferredTrimmedQuery.length >= 3) return EMPTY_POPULAR_ENTRIES;
     const out: PopularEntry[] = [];
     for (const product of products) {
+      if (activeCategoryIntent && !productMatchesCategoryBrowseIntent(product, activeCategoryIntent)) continue;
       if (activeBrandKey && !brandMatchesProduct(product, activeBrandKey)) continue;
       if (newSpecialDealKeySet) {
         const qualifyingDeals = applicableDigestDeals(product, selectedStores, dealFilter, newSpecialDealKeySet);
@@ -706,7 +727,7 @@ export default function FullScreenSearch() {
       out.push({ product, bestDeal });
     }
     return out;
-  }, [activeBrandKey, products, selectedStores, dealFilter, newSpecialDealKeySet, shouldRenderOverlay, deferredTrimmedQuery]);
+  }, [activeBrandKey, activeCategoryIntent, products, selectedStores, dealFilter, newSpecialDealKeySet, shouldRenderOverlay, deferredTrimmedQuery]);
 
   const popularCategoryFilterSet = useMemo(() => new Set(popularCategoryFilter), [popularCategoryFilter]);
   const sortedPopularSpecials = useMemo(() => {
@@ -734,6 +755,7 @@ export default function FullScreenSearch() {
   const popularRevealPersistenceKey = useMemo(
     () => [
       "full-search:popular",
+      activeCategoryIntentId ?? "all-categories",
       dealFilter,
       selectedStores.join(","),
       popularSortBy,
@@ -741,7 +763,7 @@ export default function FullScreenSearch() {
       activeBrandKey ?? "all-brands",
       sessionNewSpecialDealKeys?.join(",") ?? "all",
     ].join("|"),
-    [activeBrandKey, dealFilter, popularCategoryFilter, popularSortBy, selectedStores, sessionNewSpecialDealKeys],
+    [activeBrandKey, activeCategoryIntentId, dealFilter, popularCategoryFilter, popularSortBy, selectedStores, sessionNewSpecialDealKeys],
   );
   // Infinite-scroll reveal replaced the old "Show all N deals" button,
   // 2026-08-21 -- see useInfiniteReveal.ts's own doc comment. `resetKey:
@@ -774,6 +796,7 @@ export default function FullScreenSearch() {
     const matched: Array<SearchResultEntry & { bestPrice: number }> = [];
 
     for (const product of products) {
+      if (activeCategoryIntent && !productMatchesCategoryBrowseIntent(product, activeCategoryIntent)) continue;
       if (activeBrandKey && !brandMatchesProduct(product, activeBrandKey)) continue;
       if (!productMatchesSearch(product, deferredTrimmedQuery)) continue;
       const matchingDeals = applicableDigestDeals(product, selectedStores, dealFilter, newSpecialDealKeySet);
@@ -821,7 +844,7 @@ export default function FullScreenSearch() {
       return b.latestStart - a.latestStart;
     });
     return matched;
-  }, [activeBrandKey, products, deferredTrimmedQuery, selectedStores, resultsSortBy, dealFilter, resultsCategoryFilter, newSpecialDealKeySet, searchNow, shouldRenderOverlay]);
+  }, [activeBrandKey, activeCategoryIntent, products, deferredTrimmedQuery, selectedStores, resultsSortBy, dealFilter, resultsCategoryFilter, newSpecialDealKeySet, searchNow, shouldRenderOverlay]);
 
   const sortedProducts = useMemo(
     () => sortedSearchEntries.map(({ product }) => product),
@@ -836,6 +859,7 @@ export default function FullScreenSearch() {
     () => [
       "full-search:results",
       deferredTrimmedQuery,
+      activeCategoryIntentId ?? "all-categories",
       dealFilter,
       selectedStores.join(","),
       resultsSortBy,
@@ -843,7 +867,7 @@ export default function FullScreenSearch() {
       activeBrandKey ?? "all-brands",
       sessionNewSpecialDealKeys?.join(",") ?? "all",
     ].join("|"),
-    [activeBrandKey, dealFilter, deferredTrimmedQuery, resultsCategoryFilter, resultsSortBy, selectedStores, sessionNewSpecialDealKeys],
+    [activeBrandKey, activeCategoryIntentId, dealFilter, deferredTrimmedQuery, resultsCategoryFilter, resultsSortBy, selectedStores, sessionNewSpecialDealKeys],
   );
   const {
     visibleCount: visibleSearchResultsCount,
@@ -910,15 +934,21 @@ export default function FullScreenSearch() {
 
   const handleQueryChange = useCallback((value: string) => {
     setQuery(value);
-    if (value.trim() && activeBrandKey) setActiveBrandKey(null);
-  }, [activeBrandKey, setQuery]);
+    if (value.trim()) {
+      if (activeBrandKey) setActiveBrandKey(null);
+      if (activeCategoryIntentId) setActiveCategoryIntentId(null);
+    }
+  }, [activeBrandKey, activeCategoryIntentId, setQuery]);
   const handleClearText = useCallback(() => {
     setQuery("");
     setActiveBrandKey(null);
+    setActiveCategoryIntentId(null);
   }, [setQuery]);
   const handleBrandSelect = useCallback((brand: BrandSummary) => {
+    fullSearchInputRef.current?.blur();
     setQuery("");
     setActiveBrandKey(brand.key);
+    setActiveCategoryIntentId(null);
     setDealFilter("all");
     setPopularSortBy(getDefaultDealSort("all"));
     setResultsSortBy(getDefaultDealSort("all"));
@@ -929,7 +959,21 @@ export default function FullScreenSearch() {
     setSessionNewSpecialDealKeys(null);
     resetSearchScrollForCategoryChange();
   }, [clearNewSpecialsFilter, resetSearchScrollForCategoryChange, setDealFilter, setQuery]);
-  const fullSearchInputRef = useRef<HTMLInputElement>(null);
+  const handleCategoryBrowseSelect = useCallback((intentId: string) => {
+    fullSearchInputRef.current?.blur();
+    setQuery("");
+    setActiveBrandKey(null);
+    setActiveCategoryIntentId(intentId);
+    setDealFilter("all");
+    setPopularSortBy(getDefaultDealSort("all"));
+    setResultsSortBy(getDefaultDealSort("all"));
+    setPopularCategoryFilter([]);
+    setResultsCategoryFilter([]);
+    setCategorySheetTarget(null);
+    clearNewSpecialsFilter();
+    setSessionNewSpecialDealKeys(null);
+    resetSearchScrollForCategoryChange();
+  }, [clearNewSpecialsFilter, resetSearchScrollForCategoryChange, setDealFilter, setQuery]);
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     fullSearchInputRef.current?.blur();
@@ -1408,8 +1452,16 @@ export default function FullScreenSearch() {
                     </div>
                   </div>
                 )}
+                {activeCategoryIntent && (
+                  <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-fair-50 px-4 py-3">
+                    <div className="min-w-0">
+                      <h2 className="dd-type-section truncate text-fair-900">{activeCategoryIntent.label} specials</h2>
+                      <p className="dd-type-meta mt-0.5 text-stone-600">All current {activeCategoryIntent.label.toLowerCase()} specials</p>
+                    </div>
+                  </div>
+                )}
 
-                {!(activeBrandSummary && dealFilter === "all") && (
+                {!((activeBrandSummary || activeCategoryIntent) && dealFilter === "all") && (
                   <div className="mt-4">
                     <DealFilterSummary filter={dealFilter} />
                   </div>
@@ -1643,6 +1695,11 @@ export default function FullScreenSearch() {
                   {brandSuggestion && (
                     <div>
                       <BrandSearchTile brand={brandSuggestion} onSelect={handleBrandSelect} />
+                    </div>
+                  )}
+                  {categoryBrowseSuggestion && (
+                    <div>
+                      <CategorySearchTile category={categoryBrowseSuggestion} onSelect={handleCategoryBrowseSelect} />
                     </div>
                   )}
 
