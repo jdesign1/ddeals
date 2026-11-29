@@ -115,8 +115,8 @@ export default function AccountPage() {
           </h2>
           <p className="mt-1 dd-type-secondary text-ink-800/75">
             {isPremium
-              ? "Manage your Watchlist monitoring and price alerts from your subscription options."
-              : "Get unlimited Watchlist items and price alerts while keeping the full deal assessment free."}
+              ? "Manage your unlimited Watchlist and full deal stats from your subscription options."
+              : "Get unlimited Watchlist items and full deal stats while keeping deal assessments free."}
           </p>
         </div>
         <button

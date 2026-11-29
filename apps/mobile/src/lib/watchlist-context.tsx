@@ -19,6 +19,7 @@ import { useSubscriptionStatus } from "@/lib/subscription-context";
 import { requireAccountsSupabaseClient } from "@/lib/accounts-supabase-client";
 import { describeFetchError } from "@dodgey-deals/shared";
 import WatchlistNotificationSheet from "@/components/WatchlistNotificationSheet";
+import { SHOW_PUSH_NOTIFICATIONS_UI } from "@/lib/push-notifications-feature";
 import ButtonSpinner from "@/components/ButtonSpinner";
 
 interface WatchlistContextValue {
@@ -115,7 +116,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
   const notificationPromptStorageKey = user ? `dodgey-deals:watchlist-notification-prompted:${user.id}` : null;
 
   useEffect(() => {
-    if (!notificationPromptPending || !user || pushEnabled || !pushAvailableOnDevice || !pushReady) return;
+    if (!SHOW_PUSH_NOTIFICATIONS_UI || !notificationPromptPending || !user || pushEnabled || !pushAvailableOnDevice || !pushReady) return;
     try {
       if (notificationPromptStorageKey && window.localStorage.getItem(notificationPromptStorageKey) === "1") {
         return;
@@ -225,7 +226,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
       invalidateListsPageCache(user.id);
       window.dispatchEvent(new Event(LIST_MEMBERSHIP_CHANGED_EVENT));
       setConfirmation("1 item added to Watchlist");
-      if (!pushEnabled && !subscriptionLoading && isPremium) {
+      if (SHOW_PUSH_NOTIFICATIONS_UI && !pushEnabled && !subscriptionLoading && isPremium) {
         setNotificationPromptItemCount(1);
         setNotificationPromptUserId(user.id);
         setNotificationPromptPending(true);
@@ -323,7 +324,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
         invalidateListsPageCache(user.id);
         window.dispatchEvent(new Event(LIST_MEMBERSHIP_CHANGED_EVENT));
         setConfirmation(`${addedIds.length} ${addedIds.length === 1 ? "item" : "items"} added to Watchlist`);
-        if (!pushEnabled && !subscriptionLoading && isPremium) {
+        if (SHOW_PUSH_NOTIFICATIONS_UI && !pushEnabled && !subscriptionLoading && isPremium) {
           setNotificationPromptItemCount(addedIds.length);
           setNotificationPromptUserId(user.id);
           setNotificationPromptPending(true);
@@ -430,7 +431,7 @@ export function WatchlistProvider({ children }: { children: ReactNode }) {
           {children}
           <WatchlistSelectionBar />
           <WatchlistNotificationSheet
-            open={Boolean(user && !pushEnabled && isNotificationPromptOpen && notificationPromptUserId === user.id)}
+            open={Boolean(SHOW_PUSH_NOTIFICATIONS_UI && user && !pushEnabled && isNotificationPromptOpen && notificationPromptUserId === user.id)}
             itemCount={notificationPromptItemCount}
             permissionState={pushPermissionState}
             isSaving={isSavingNotifications}

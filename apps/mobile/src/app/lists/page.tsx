@@ -669,7 +669,7 @@ export default function ListsPage() {
       <main className="flex flex-col gap-4 pt-6 pb-8">
         <div className="mx-5 flex flex-col items-center gap-3 rounded-3xl bg-white py-10 text-center">
           <MascotImage src="/lists-login.webp" darkSrc="/lists-login-dark.webp" alt="Dodgy Deal mascot with an empty Watchlist" width={288} height={306} sizes="144px" preload unoptimized className="mascot-wave h-auto w-full max-w-[8.5rem]" />
-          <p className="max-w-xs px-4 text-sm font-bold text-stone-700">Log in to save products and get notified when they go on special again.</p>
+          <p className="max-w-xs px-4 text-sm font-bold text-stone-700">Log in to save products and check their latest deals in your Watchlist.</p>
           <button type="button" onClick={() => openAuthSheet("Log in to save products to your Watchlist.")} className="dd-btn dd-btn-primary cursor-pointer">Log in or create an account</button>
         </div>
       </main>
@@ -738,7 +738,7 @@ export default function ListsPage() {
           <div className="mx-5 flex flex-col items-center gap-2 rounded-3xl border border-stone-200/80 bg-white px-5 py-12 text-center">
             <MascotImage src="/lists-login.webp" darkSrc="/lists-login-dark.webp" alt="" width={288} height={306} sizes="128px" unoptimized className="mascot-wave mb-2 h-auto w-full max-w-[8rem]" />
             <h2 className="font-display text-lg font-extrabold text-stone-900">Your Watchlist is empty</h2>
-            <p className="max-w-xs text-sm leading-5 text-stone-500">Tap the plus icon on any item to add it to your Watchlist. We&rsquo;ll alert you when it goes on special again at a better price.</p>
+            <p className="max-w-xs text-sm leading-5 text-stone-500">Tap the plus icon on any product to add it here. Check your Watchlist to see new specials and price changes.</p>
           </div>
         )}
         {!loadingWatchlist && !error && watchlistItems.length > 0 && selectedDealType === "all" && dealTypeFilteredItems.length === 0 && lockedDealTypeFilteredItems.length === 0 && (

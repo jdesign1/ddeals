@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <main className="flex flex-col gap-4 px-5 py-5 pb-10">
       <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <p className="dd-type-meta text-stone-500">Last updated: 23 November 2026</p>
+        <p className="dd-type-meta text-stone-500">Last updated: 30 November 2026</p>
         <h1 className="mt-2 font-display text-2xl font-extrabold leading-7 text-stone-900">Your privacy matters</h1>
         <p className="mt-3 text-base leading-7 text-stone-600">
           This policy explains how Dodgy Deal handles personal information under the New Zealand Privacy Act 2020
@@ -53,7 +53,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>App activity:</strong> saved lists and items, products you check, deal-check history, chosen deal
-            categories, and settings such as notification preferences.
+            categories, and your app settings.
           </li>
           <li>
             <strong>Information you submit:</strong> support requests and price reports (which may include your name,
@@ -62,9 +62,10 @@ export default function PrivacyPage() {
             profile quote. Published notes and selected profile details may be visible to other app users.
           </li>
           <li>
-            <strong>Technical information:</strong> security and session identifiers, push-notification token (if you
-            enable notifications), notification settings, and service logs such as IP address, device, browser, access
-            times, and error information collected by our hosting, database, or authentication providers.
+            <strong>Technical information:</strong> security and session identifiers, service logs such as IP address,
+            device, browser, access times, and error information collected by our hosting, database, or authentication
+            providers. If you previously enabled device alerts, we may still hold your notification preference and
+            device token.
           </li>
           <li>
             <strong>Local app information:</strong> app preferences and cached catalogue data stored on your device.
@@ -96,7 +97,7 @@ export default function PrivacyPage() {
             a published community note, your display name, city, and Deal Detective streak may appear on the streak
             leaderboard;
           </li>
-          <li>send account-related push notifications if you enable them;</li>
+          <li>manage notification settings and device tokens previously provided for alerts;</li>
           <li>protect the app, users, and our providers from fraud, abuse, and security incidents; and</li>
           <li>comply with legal obligations or respond to lawful requests.</li>
         </BulletList>
@@ -141,7 +142,7 @@ export default function PrivacyPage() {
           <li>
             service providers that run parts of the service: Supabase for account authentication and databases, Vercel
             for app hosting, Resend for support email delivery, Apple or Google for sign-in, and Apple Push
-            Notification service for notifications;
+            Notification service for device alerts previously enabled by users;
           </li>
           <li>people or providers who help us respond to support, security, or legal issues;</li>
           <li>

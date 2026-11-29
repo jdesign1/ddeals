@@ -26,6 +26,7 @@ import ButtonSpinner from "@/components/ButtonSpinner";
 import IdentityLinkingPanel from "@/components/IdentityLinkingPanel";
 import SubscriptionRecoverySheet from "@/components/SubscriptionRecoverySheet";
 import { useNotificationsPush } from "@/lib/notifications-context";
+import { SHOW_PUSH_NOTIFICATIONS_UI } from "@/lib/push-notifications-feature";
 import {
   useSubscriptionAccountActions,
   useSubscriptionNavigation,
@@ -645,7 +646,7 @@ export default function SettingsPage() {
               )}
             </div>
             <p className="mt-1 max-w-full truncate dd-type-secondary text-stone-300">
-              {user ? accountIdentifier : "Sign in to save Watchlist items and price alerts"}
+              {user ? accountIdentifier : "Sign in to save Watchlist items"}
             </p>
             {user ? (
               <button
@@ -787,7 +788,7 @@ export default function SettingsPage() {
         </SettingsSection>
       )}
 
-      <SettingsSection id="settings-notifications-title" icon={Bell} title="Notifications">
+      {SHOW_PUSH_NOTIFICATIONS_UI && <SettingsSection id="settings-notifications-title" icon={Bell} title="Notifications">
         <div className="flex items-start justify-between gap-4 rounded-2xl bg-stone-50 p-4">
           <div className="min-w-0">
             <p className="dd-type-control text-stone-900">Push notifications</p>
@@ -828,7 +829,7 @@ export default function SettingsPage() {
           </button>
         )}
         {notificationError && isPremium && <p role="status" className="mt-3 dd-type-secondary text-alert-700">{notificationError}</p>}
-      </SettingsSection>
+      </SettingsSection>}
 
       <SettingsSection id="settings-legal-title" icon={ShieldCheck} title="Legal">
         <Link
@@ -941,7 +942,7 @@ export default function SettingsPage() {
                   </>
                 ) : (
                   <>
-                    <p className="mt-2 dd-type-secondary text-stone-600">Save up to 5 Watchlist items with a free account. Subscribe to unlock unlimited items and price alerts.</p>
+                    <p className="mt-2 dd-type-secondary text-stone-600">Save up to 5 Watchlist items with a free account. Subscribe to unlock unlimited Watchlist items and full deal stats.</p>
                     <button
                       type="button"
                       onClick={openSubscriptionPage}

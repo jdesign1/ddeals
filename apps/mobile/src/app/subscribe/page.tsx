@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   BarChart3,
-  BellRing,
+  ListChecks,
   Check,
   ExternalLink,
   HeartHandshake,
@@ -50,9 +50,9 @@ const SUBSCRIPTION_BENEFITS: { label: string; detail: string; icon: LucideIcon }
     icon: BarChart3,
   },
   {
-    label: "Catch better prices",
-    detail: "Get notified when a watched product becomes a better deal.",
-    icon: BellRing,
+    label: "Track more price changes",
+    detail: "See updates across your full Watchlist in the app.",
+    icon: ListChecks,
   },
 ];
 
@@ -124,7 +124,7 @@ export default function SubscribePage() {
           </h1>
           <p className="mx-auto mt-2 max-w-[20rem] text-stone-600">
             {isPremium
-              ? <span className="dd-type-body">Your subscription keeps your watchlist unlimited and your price alerts active.</span>
+              ? <span className="dd-type-body">Your subscription keeps your Watchlist unlimited and unlocks your full deal stats.</span>
               : <>
                 <span className="block dd-type-body">More savings. Less guesswork.</span>
                 <span className="block dd-type-body">Unlock the full Dodgy Deal picture across your watchlist, deal history and savings insights.</span>

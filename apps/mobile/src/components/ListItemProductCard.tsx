@@ -107,7 +107,7 @@ import { useDealNavigationActivation } from "@/lib/deal-navigation-feedback-cont
  * Not-on-special state added 2026-08-21, per Jay: "For items in lists, that
  * are not on special currently (grey them out) if the user selects this
  * item display a bottom sheet explaining that the item is not currently on
- * special and we will notify you when it is." `deal.isOnSpecial` (real
+ * special and that they can check the Watchlist later. `deal.isOnSpecial` (real
  * field, `!!cheapest.is_special` in `buildListItemProductCard`, lists.ts --
  * not derived here) drives both halves: the whole row gets `grayscale
  * opacity-60` instead of its normal full-color rendering, and a tap/Enter/
@@ -120,17 +120,8 @@ import { useDealNavigationActivation } from "@/lib/deal-navigation-feedback-cont
  * grey treatment (`isNotOnSpecial && !confirmingRemove`) rather than
  * stacking a second dimmed look on top of it.
  *
- * The sheet's "we will notify you when it is" line is copy Jay asked for
- * verbatim, flagged rather than silently softened: this app has no real
- * notifications/price-alerts system yet (see `how-it-works/page.tsx`'s own
- * doc comment, which describes deliberately NOT porting the prototype's
- * "get deal warnings" copy for exactly that reason -- "rather than promise
- * a feature this app doesn't have"). This is a direct, explicit ask from
- * Jay this time rather than stray ported copy, so it's implemented as
- * asked -- but there's no real subscribe/alert action behind the sheet's
- * text, only a "Got it" dismiss. Worth flagging back to Jay before this
- * ships broadly: either build a real per-item notify flag, or soften the
- * copy to match what the app can actually do today.
+ * The sheet only describes the current price state. Its copy does not
+ * promise a device alert while push notifications are hidden.
  */
 export interface ListItemProductCardProps {
   product: ProductCardData;
@@ -507,7 +498,7 @@ export default memo(ListItemProductCard);
 /**
  * Explanation sheet for tapping a greyed-out, not-on-special list item --
  * 2026-08-21, see this file's own top-of-file doc comment for the full
- * "why" (including the Watchlist alert copy). Same bottom-sheet chrome
+ * "why". Same bottom-sheet chrome
  * every other sheet in this app already uses (scrim + spring slide-up,
  * `rounded-t-3xl`/`shadow-2xl`, `text-lg font-black tracking-tight` title +
  * top-right close X -- see `app/page.tsx`'s `SortDropdown` or
@@ -577,7 +568,7 @@ function NotOnSpecialSheet({
               />
               <p className="max-w-sm text-sm leading-relaxed text-stone-600">
                 <span className="font-bold text-stone-900">{productName}</span> isn&apos;t on special right now.
-                We&apos;ll let you know as soon as it is.
+                Check your Watchlist later to see if it goes on special.
               </p>
             </div>
             <div className="px-5 pb-5">
