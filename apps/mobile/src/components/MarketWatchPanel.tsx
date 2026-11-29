@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import Image from "next/image";
 import { ArrowRight, ShieldAlert } from "lucide-react";
 import ProductImage from "@/components/ProductImage";
@@ -24,6 +24,7 @@ function MarketWatchPanel({ stats, onBrowse, seenScope }: {
   onBrowse: (target: DidYouKnowSearchTarget) => void;
   seenScope: string;
 }) {
+  const extraCategoriesId = useId();
   const storageKey = `dd-market-watch-seen-v1:${seenScope}`;
   // This panel is client-only (dynamic ssr:false); no server/client storage mismatch.
   const [seen, setSeen] = useState<Seen>(() => readSeen(storageKey));
@@ -47,9 +48,11 @@ function MarketWatchPanel({ stats, onBrowse, seenScope }: {
   return (
     <div className="flex flex-col gap-5">
       <header className="px-1 pt-2">
-        <h1 className="dd-type-section text-stone-900">Market Watch</h1>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="dd-type-section text-stone-900">Market Watch</h1>
+          {updated && <span className="shrink-0 dd-type-meta text-stone-500" aria-label={`Data updated ${updated === "now" ? "just now" : `${updated} ago`}`}>{updated}</span>}
+        </div>
         <p className="mt-1 dd-type-secondary text-stone-600">Find good prices and see what&rsquo;s changed.</p>
-        <p className="mt-2 dd-type-meta text-stone-500">For your selected supermarkets{updated ? ` · Updated ${updated === "now" ? "just now" : `${updated} ago`}` : ""}</p>
       </header>
       {empty && <div className="rounded-2xl border border-stone-200 bg-white p-5"><p className="dd-type-control text-stone-900">No matching specials right now</p><p className="mt-1 dd-type-secondary text-stone-600">Try more supermarkets in Search, or check back for fresh specials.</p></div>}
       {stats.cheaper && <CollectionCard card={stats.cheaper} isNew={unread.cheaper} onOpen={open} />}
@@ -57,18 +60,38 @@ function MarketWatchPanel({ stats, onBrowse, seenScope }: {
         <h2 id="market-categories-title" className="dd-type-section text-stone-900">Good value by category</h2>
         <p className="mt-1 dd-type-secondary text-stone-600">Find genuine specials in each category.</p>
         <div className="mt-3 flex flex-col divide-y divide-stone-100">
-          {(showAllCategories ? stats.categories : stats.categories.slice(0, 4)).map((card) => <button key={card.id} type="button" onClick={() => open(card)} className={`flex min-h-20 w-full cursor-pointer items-center gap-3 rounded-xl py-3 text-left ${focus}`}>
-            <Image src={getCategoryImageSrc(card.title)} alt="" width={56} height={56} sizes="56px" className="h-14 w-14 shrink-0 object-contain" />
-            <span className="min-w-0 flex-1"><span className="block dd-type-control dd-type-control-strong text-stone-900">{card.title}</span><span className="mt-1 block dd-type-secondary text-stone-600">{card.count} Real Saver{card.count === 1 ? "" : "s"}</span></span>
-            <ArrowRight className="h-5 w-5 shrink-0 text-stone-900" aria-hidden="true" />
-          </button>)}
+          {stats.categories.slice(0, 4).map((card) => <CategoryRow key={card.id} card={card} onOpen={open} />)}
         </div>
-        {stats.categories.length > 4 && <button type="button" aria-expanded={showAllCategories} onClick={() => setShowAllCategories((value) => !value)} className={`mt-2 min-h-11 cursor-pointer rounded-lg px-2 dd-type-control text-stone-900 underline underline-offset-4 ${focus}`}>{showAllCategories ? "Show fewer categories" : "Show all categories"}</button>}
+        <div
+          id={extraCategoriesId}
+          aria-hidden={!showAllCategories}
+          inert={!showAllCategories}
+          className={`grid transition-[grid-template-rows,opacity] duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${showAllCategories ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="divide-y divide-stone-100 border-t border-stone-100">
+              {stats.categories.slice(4).map((card) => <CategoryRow key={card.id} card={card} onOpen={open} />)}
+            </div>
+          </div>
+        </div>
+        {stats.categories.length > 4 && <button type="button" aria-expanded={showAllCategories} aria-controls={extraCategoriesId} onClick={() => setShowAllCategories((value) => !value)} className={`mt-2 min-h-11 cursor-pointer rounded-lg px-2 dd-type-control text-stone-900 underline underline-offset-4 ${focus}`}>{showAllCategories ? "Show fewer categories" : "Show all categories"}</button>}
       </section>}
       {stats.lows && <CollectionCard card={stats.lows} isNew={unread.lows} onOpen={open} />}
       {stats.dodgy && <CollectionCard card={stats.dodgy} isNew={unread.dodgy} onOpen={open} compact />}
-      {!empty && <p className="px-1 text-center dd-type-meta text-stone-500">Based on the specials and price history we track. Prices can vary by store.</p>}
     </div>
+  );
+}
+
+function CategoryRow({ card, onOpen }: { card: MarketWatchCollection; onOpen: (card: MarketWatchCollection) => void }) {
+  return (
+    <button type="button" onClick={() => onOpen(card)} className={`flex min-h-20 w-full cursor-pointer items-center gap-3 rounded-xl py-3 text-left focus-visible:ring-inset ${focus}`}>
+      <Image src={getCategoryImageSrc(card.title)} alt="" width={56} height={56} sizes="56px" className="h-14 w-14 shrink-0 object-contain" />
+      <span className="min-w-0 flex-1">
+        <span className="block dd-type-control dd-type-control-strong text-stone-900">{card.title}</span>
+        <span className="mt-1 block dd-type-secondary text-stone-600">{card.count} Real Saver{card.count === 1 ? "" : "s"}</span>
+      </span>
+      <ArrowRight className="h-5 w-5 shrink-0 text-stone-900" aria-hidden="true" />
+    </button>
   );
 }
 
