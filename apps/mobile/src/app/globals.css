@@ -1361,39 +1361,73 @@ html[data-theme="dark"] .theme-loader-surface {
   display: block;
 }
 
-.how-it-works-eye {
+.how-it-works-eye-mask {
+  fill: #0d0c08;
+  stroke: #0d0c08;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  opacity: 0;
+  animation: howItWorksEyeMaskBlink 5.8s ease-in-out infinite;
+}
+
+.how-it-works-eye-sprite {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   display: block;
-  width: 10%;
-  height: 8.5%;
-  border-radius: 50%;
-  background: #000;
-  transform: scaleY(0);
+  opacity: 0;
+  object-fit: fill;
   transform-origin: center;
-  animation: howItWorksEyeBlink 5.8s ease-in-out infinite;
+  animation: howItWorksEyeSpriteBlink 5.8s ease-in-out infinite;
 }
 
-.how-it-works-eye--left {
-  top: 48.6%;
-  left: 39.9%;
+.how-it-works-eye-sprite--left {
+  top: 49.05%;
+  left: 35.95%;
+  width: 12.38%;
+  height: 12.02%;
 }
 
-.how-it-works-eye--right {
-  top: 48.5%;
-  left: 55.7%;
-  animation-delay: 90ms;
+.how-it-works-eye-sprite--right {
+  top: 46.43%;
+  left: 49.88%;
+  width: 12.86%;
+  height: 13.33%;
 }
 
-@keyframes howItWorksEyeBlink {
+@keyframes howItWorksEyeMaskBlink {
   0%,
-  89%,
+  88.9%,
   100% {
-    transform: scaleY(0);
+    opacity: 0;
+  }
+
+  89.1%,
+  99.9% {
+    opacity: 1;
+  }
+}
+
+@keyframes howItWorksEyeSpriteBlink {
+  0%,
+  88.9%,
+  100% {
+    opacity: 0;
+    transform: scaleY(1);
+  }
+
+  89.1% {
+    opacity: 1;
+    transform: scaleY(1);
   }
 
   91%,
   93% {
+    opacity: 1;
+    transform: scaleY(0.06);
+  }
+
+  99.9% {
+    opacity: 1;
     transform: scaleY(1);
   }
 }
@@ -1435,11 +1469,8 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .how-it-works-eye {
-    animation: none;
-    transform: scaleY(0);
-  }
-
+  .how-it-works-eye-mask,
+  .how-it-works-eye-sprite,
   .how-it-works-alert-pulse {
     animation: none;
     opacity: 0;
