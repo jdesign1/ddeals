@@ -6,6 +6,7 @@ import { LockKeyhole, Pointer } from "lucide-react";
 import { fetchPriceHistory90d, getAssessmentVerdict } from "@dodgey-deals/shared";
 import type { DealDetectiveQuizResult, DealDetectiveQuizSide, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
 import { dealDetectiveDealKey, issueSupermarketShowdownChallenge, submitSupermarketShowdown } from "@/lib/deal-detective-quiz";
+import { reportDailyGameUnavailable } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
@@ -131,6 +132,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
       setScoreResult(result);
       onPlayed(showdownCase);
     } catch (error) {
+      reportDailyGameUnavailable(new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString());
       setSaveError(error instanceof Error ? error.message : "We couldn’t save your answer right now.");
     } finally {
       setIsSubmitting(false);

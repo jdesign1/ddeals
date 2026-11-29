@@ -29,6 +29,7 @@ import {
   type SupermarketShowdownCase,
   type StoredDealDetectiveCase,
 } from "./deal-detective-quiz";
+import { useDailyGameAvailability } from "./daily-game-availability";
 import { newZealandGameDate } from "./daily-game-date";
 import {
   clearNewSpecialsPending,
@@ -635,18 +636,31 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   // earlier render missed the localStorage write. Do not recreate a case that
   // this account has already answered for the current publication.
   const canCreateDetectiveCaseOnDemand = Boolean(currentQuizCase && playedPairHistoryReady && storageReady);
+  const candidateCase = detectiveCase ?? currentQuizCase;
+  const detectiveQuery = dailyGameStatusReady && !completedDailyGameTypes.has("deal-detective") && candidateCase
+    ? new URLSearchParams({ leftDealKey: candidateCase.left.dealKey, rightDealKey: candidateCase.right.dealKey, questionKind: candidateCase.questionKind ?? "real" }).toString()
+    : null;
+  const showdownQuery = dailyGameStatusReady && !completedDailyGameTypes.has("supermarket-showdown") && showdownCase
+    ? new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString()
+    : null;
+  const availabilityScope = JSON.stringify([scope, dailyGameDate, cataloguePublicationKey]);
+  const detectiveReady = useDailyGameAvailability(detectiveQuery,
+    candidateCase?.left.kind === (candidateCase?.questionKind ?? "real") ? "left" : "right", availabilityScope);
+  const showdownReady = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope);
   const canOpenDetectiveCase = Boolean(
-    dailyGameStatusReady
+    detectiveReady
+    && dailyGameStatusReady
     && !completedDailyGameTypes.has("deal-detective")
     && (detectiveCase || canCreateDetectiveCaseOnDemand),
   );
   const canOpenSupermarketShowdown = Boolean(
-    dailyGameStatusReady
+    showdownReady
+    && dailyGameStatusReady
     && !completedDailyGameTypes.has("supermarket-showdown")
     && showdownCase,
   );
   const canOpenDailyGames = canOpenDetectiveCase || canOpenSupermarketShowdown;
-  const availableDetectiveCase = detectiveCase ?? (canOpenDetectiveCase ? currentQuizCase : null);
+  const availableDetectiveCase = canOpenDetectiveCase ? candidateCase : null;
 
   const markDailyGamePlayed = useCallback((gameType: DailyDetectiveGameType) => {
     if (!scope || !storageReady) return;
@@ -678,20 +692,20 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     // menu tap before that marker has arrived, and recovers cases from older
     // builds that left no case in localStorage.
     const nextCaseNumber = nextDealDetectiveCaseNumber(scope);
-    const nextQuizCase = buildCurrentQuizCase(nextCaseNumber - 1);
+    const nextQuizCase = currentQuizCase;
     if (!nextQuizCase) return;
     const nextCase = createStoredDealDetectiveCase(
       cataloguePublicationKey ?? "anonymous-test-case",
       nextQuizCase,
       Date.now() + NEW_SPECIALS_PENDING_TTL_MS,
-      detectiveCasePlayedQuestionKind ? alternateQuestionKind(detectiveCasePlayedQuestionKind) : "real",
+      nextQuizCase.questionKind ?? "real",
       nextCaseNumber,
     );
     if (!writeStoredDealDetectiveCase(nextCase, scope)) return;
     clearStoredDealDetectivePlayedState(scope);
     setStored((current) => ({ ...current, detectiveCase: nextCase, detectiveCasePlayedPublicationKey: null, detectiveCasePlayedQuestionKind: null }));
     setDetectiveCaseOpenRequested(true);
-  }, [buildCurrentQuizCase, canOpenDetectiveCase, cataloguePublicationKey, completedDailyGameTypes, currentQuizCase, detectiveCase, detectiveCasePlayedQuestionKind, playedPairHistoryReady, scope, storageReady]);
+  }, [canOpenDetectiveCase, cataloguePublicationKey, completedDailyGameTypes, currentQuizCase, detectiveCase, playedPairHistoryReady, scope, storageReady]);
 
   const consumeOpenRequest = useCallback(() => {
     setOpenRequested(false);
@@ -802,7 +816,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       digest,
       detectiveCase,
       availableDetectiveCase,
-      hasUnplayedDetectiveCase: Boolean(detectiveCase),
+      hasUnplayedDetectiveCase: canOpenDetectiveCase,
       canOpenDetectiveCase,
       showdownCase,
       canOpenSupermarketShowdown,
@@ -837,7 +851,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       digest,
       detectiveCase,
       availableDetectiveCase,
-      hasUnplayedDetectiveCase: Boolean(detectiveCase),
+      hasUnplayedDetectiveCase: canOpenDetectiveCase,
       canOpenDetectiveCase,
       showdownCase,
       canOpenSupermarketShowdown,

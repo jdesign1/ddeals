@@ -1,5 +1,6 @@
 "use client";
 
+import { reportDailyGameUnavailable } from "@/lib/daily-game-availability";
 import { useEffect, useState, type ReactNode } from "react";
 
 export default function DailyGameFreshnessGate({ query, expectedSide, onClose, children }: {
@@ -18,7 +19,12 @@ export default function DailyGameFreshnessGate({ query, expectedSide, onClose, c
         if (!response.ok || data.correct_side !== expectedSide) throw new Error("Unavailable case");
         if (!controller.signal.aborted) setState("ready");
       })
-      .catch(() => { if (!controller.signal.aborted) setState("error"); });
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          reportDailyGameUnavailable(query);
+          setState("error");
+        }
+      });
     return () => controller.abort();
   }, [query, expectedSide, attempt]);
 

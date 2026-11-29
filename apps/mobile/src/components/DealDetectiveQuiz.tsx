@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { fetchPriceHistory90d, getAssessmentVerdict, type PriceHistoryPoint } from "@dodgey-deals/shared";
+import { reportDailyGameUnavailable } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
@@ -225,6 +226,7 @@ function DealDetectiveQuizContent({
         onPlayed();
       })
       .catch((error: unknown) => {
+        reportDailyGameUnavailable(new URLSearchParams({ leftDealKey: quizCase.left.dealKey, rightDealKey: quizCase.right.dealKey, questionKind: quizCase.questionKind ?? "real" }).toString());
         setSaveError(error instanceof Error ? error.message : "We couldn't save your score right now.");
       })
       .finally(() => setIsSubmitting(false));
