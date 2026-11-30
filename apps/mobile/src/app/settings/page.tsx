@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Bell, ChevronRight, CircleHelp, CreditCard, ExternalLink, LoaderCircle, Pencil, Palette, ShieldCheck, Tags, Trash2, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bell, ChevronRight, CircleHelp, CreditCard, ExternalLink, LoaderCircle, Moon, Pencil, Palette, ShieldCheck, Sun, Tags, Trash2, UserRound, X, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -48,6 +48,11 @@ const CARD_LAYOUT_OPTIONS = [
   { value: "grid" as const, label: "Grid", detail: "Two across" },
   { value: "single" as const, label: "Big cards", detail: "One across" },
   { value: "compact" as const, label: "Compact", detail: "Less height" },
+];
+
+const APPEARANCE_OPTIONS = [
+  { value: "light" as const, label: "Light", icon: Sun },
+  { value: "dark" as const, label: "Dark", icon: Moon },
 ];
 
 const SETTINGS_SECONDARY_BUTTON_CLASS = "inline-flex min-h-11 w-fit cursor-pointer items-center justify-center gap-2 rounded-full border border-stone-300 bg-white px-4 text-sm font-bold text-ink-800 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 disabled:cursor-not-allowed disabled:opacity-60";
@@ -718,27 +723,27 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-4 rounded-2xl bg-stone-50 p-4">
-          <div>
-            <p className="dd-type-control text-stone-900">
-              {isDarkMode ? "Dark mode" : "Light mode"}
-            </p>
-            <p className="mt-1 dd-type-meta text-stone-500">
-              {isDarkMode ? "A darker appearance for low light" : "A lighter appearance for daytime"}
-            </p>
+        <div className="rounded-2xl bg-stone-50 p-4">
+          <p id="settings-appearance-label" className="dd-type-control text-stone-900">Appearance</p>
+          <div className="mt-3 grid grid-cols-2 gap-2" role="group" aria-labelledby="settings-appearance-label">
+            {APPEARANCE_OPTIONS.map(({ value, label, icon: Icon }) => {
+              const isSelected = value === (isDarkMode ? "dark" : "light");
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setTheme(value)}
+                  className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border px-3 dd-type-control transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${isSelected
+                    ? "border-ink-600 bg-ink-600 text-white"
+                    : "border-stone-300 bg-white text-stone-700 hover:border-stone-500 hover:bg-stone-100"}`}
+                >
+                  <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                  {label}
+                </button>
+              );
+            })}
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isDarkMode}
-            aria-label="Dark mode"
-            onClick={() => setTheme(isDarkMode ? "light" : "dark")}
-            className="inline-flex h-11 w-12 flex-shrink-0 cursor-pointer items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
-          >
-            <span className={`settings-display-switch relative inline-flex h-7 w-12 items-center rounded-full p-1 transition-colors ${isDarkMode ? "bg-ink-600" : "bg-stone-300"}`} aria-hidden="true">
-              <span className={`theme-switch-thumb h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${isDarkMode ? "translate-x-5" : "translate-x-0"}`} />
-            </span>
-          </button>
         </div>
       </SettingsSection>
 
