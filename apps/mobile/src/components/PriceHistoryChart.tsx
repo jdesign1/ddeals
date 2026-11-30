@@ -22,6 +22,8 @@ interface PriceHistoryChartProps {
   animateOnMount?: boolean;
   /** Smaller footprint for the inline deal-history card. */
   compact?: boolean;
+  /** Larger store markers for the Supermarket Showdown result screen. */
+  emphasizeStoreLegend?: boolean;
 }
 
 interface ChartPoint extends PriceHistoryPoint {
@@ -123,6 +125,7 @@ function PriceHistoryChart({
   historySeries = [],
   animateOnMount = false,
   compact = false,
+  emphasizeStoreLegend = false,
 }: PriceHistoryChartProps) {
   const [chartNow] = useState(() => Date.now());
   const [showHistoryList, setShowHistoryList] = useState(false);
@@ -407,9 +410,13 @@ function PriceHistoryChart({
         <div className="-mt-4 flex flex-wrap items-center justify-center gap-2 text-sm leading-4 font-bold text-stone-700">
           {showingAllStores
             ? renderedSeries.map((series) => (
-                <div key={series.store} className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: series.color }} />
-                  <StoreLogoBadge store={series.store} variant="compact" />
+                <div key={series.store} className={`flex items-center ${emphasizeStoreLegend ? "gap-2" : "gap-1.5"}`}>
+                  <span
+                    className={`${emphasizeStoreLegend ? "h-3 w-3" : "h-2 w-2"} shrink-0 rounded-full`}
+                    style={{ backgroundColor: series.color }}
+                    aria-hidden="true"
+                  />
+                  <StoreLogoBadge store={series.store} variant={emphasizeStoreLegend ? "ranking" : "compact"} />
                 </div>
               ))
             : (

@@ -224,6 +224,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                 historySeries={priceHistoryState.series}
                 selectedStore={ALL_STORES_VALUE}
                 animateOnMount
+                emphasizeStoreLegend
               />
               {priceHistoryState.unavailableStoreCount > 0 && priceHistoryState.series.length > 0 && (
                 <p className="mt-2 text-center dd-type-meta text-stone-500" role="status">
