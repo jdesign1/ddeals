@@ -124,6 +124,7 @@ export default function GlobalOverlays() {
   const [isFirstInstallOnboardingOpen, setIsFirstInstallOnboardingOpen] = useState(false);
   const [isFirstInstallStatusReady, setIsFirstInstallStatusReady] = useState(false);
   const [isFirstInstallTourOpen, setIsFirstInstallTourOpen] = useState(false);
+  const [requestedTourUserId, setRequestedTourUserId] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     if (loading || (user && !isAnonymousSession)) return;
@@ -190,10 +191,20 @@ export default function GlobalOverlays() {
   // still available to logged-out visitors.
   const canOpenRequestedTour =
     onboardingTourRequest === "replay" || (onboardingTourRequest === "new" && !!user);
+  const shouldOpenRequestedTour = canOpenRequestedTour &&
+    (onboardingTourRequest === "replay" || !hasSeenOnboardingTour(user?.id ?? ANONYMOUS_ONBOARDING_TOUR_ID));
+
+  // Latch the active session before auth restoration can clear its request
+  // during an assessment-route transition. This conditional render update is
+  // local to this component; the session is cleared only by explicit close.
+  if (shouldOpenRequestedTour && requestedTourUserId === null) {
+    setRequestedTourUserId(user?.id ?? ANONYMOUS_ONBOARDING_TOUR_ID);
+  }
+
   const isOnboardingTourOpen =
     isPreviewTourOpen ||
-    (canOpenRequestedTour &&
-      (onboardingTourRequest === "replay" || !hasSeenOnboardingTour(user?.id ?? ANONYMOUS_ONBOARDING_TOUR_ID)));
+    requestedTourUserId !== null ||
+    shouldOpenRequestedTour;
   const onboardingUserId = user?.id ?? ANONYMOUS_ONBOARDING_TOUR_ID;
 
   const handleScannerSearch = useCallback(() => {
@@ -203,13 +214,15 @@ export default function GlobalOverlays() {
 
   const closeOnboardingTour = useCallback(() => {
     try {
-      window.localStorage.setItem(`${ONBOARDING_TOUR_SEEN_PREFIX}${onboardingUserId}`, "1");
+      const userId = requestedTourUserId ?? onboardingUserId;
+      window.localStorage.setItem(`${ONBOARDING_TOUR_SEEN_PREFIX}${userId}`, "1");
     } catch {
       // Keep the dismissal effective in memory when local storage is unavailable.
     }
     setIsPreviewTourOpen(false);
+    setRequestedTourUserId(null);
     dismissOnboardingTour();
-  }, [dismissOnboardingTour, onboardingUserId]);
+  }, [dismissOnboardingTour, onboardingUserId, requestedTourUserId]);
 
   const completeFirstInstallOnboarding = useCallback(() => {
     try {
