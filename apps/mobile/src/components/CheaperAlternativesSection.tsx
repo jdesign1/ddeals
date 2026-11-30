@@ -59,10 +59,13 @@ function CheaperAlternativesSection({
             animate={{ height: "auto", marginTop: 16, opacity: 1 }}
             exit={{ height: 0, marginTop: 0, opacity: 0 }}
             transition={{ duration: 0.22, ease: "easeInOut" }}
-            className="-mx-5 overflow-hidden"
+            className={isMultiStoreDeal ? "-mx-5 overflow-hidden" : "-mx-4 overflow-hidden"}
           >
             <div className="pt-3">
-              <InsightCarousel slideWidthClassName="w-[92%]" trackPaddingClassName="px-5">
+              <InsightCarousel
+                slideWidthClassName="w-[92%]"
+                trackPaddingClassName={isMultiStoreDeal ? "px-5" : "px-4"}
+              >
                 {visibleAlternatives.map(({ product: alternativeProduct, store, price, saving, productUrl }) => {
                   return (
                     <div key={`${alternativeProduct.id}-${store}`}>
