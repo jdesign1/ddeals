@@ -650,7 +650,7 @@ export default function SettingsPage() {
                 <span className="shrink-0 rounded-full bg-fair-100 px-2.5 py-1 dd-type-badge text-fair-800">Plus</span>
               )}
             </div>
-            <p className="mt-1 max-w-full truncate dd-type-secondary text-stone-300">
+            <p className="mt-1 max-w-full truncate dd-type-secondary text-stone-200">
               {user ? accountIdentifier : "Sign in to save Watchlist items"}
             </p>
             {user ? (

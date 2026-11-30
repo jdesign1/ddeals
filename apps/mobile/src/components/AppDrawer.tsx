@@ -221,7 +221,7 @@ export default function AppDrawer() {
           >
               <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1">Watchlist updates ({currentSpecialUnreadItemCount})</span>
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
+              <span className="dd-new-indicator-dot h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
           </Link>
         )}
 
@@ -250,7 +250,7 @@ export default function AppDrawer() {
             >
               <Gamepad2 className="h-5 w-5 shrink-0 text-fair-700" aria-hidden="true" />
               Today’s games
-              <span className="ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
+              <span className="dd-new-indicator-dot ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
             </button>
           )}
           {!subscriptionLoading && !isPremium && (

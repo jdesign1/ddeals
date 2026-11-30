@@ -26,7 +26,7 @@ export default function LoggedOutAccountCard({
         <span className="block dd-type-meta text-stone-500">Save lists and preferences</span>
       </span>
       {showNotificationDot && (
-        <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-stone-50" aria-hidden="true" />
+        <span className="dd-new-indicator-dot absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-stone-50" aria-hidden="true" />
       )}
       {showChevron && <ChevronRight className="h-5 w-5 shrink-0 text-stone-500" aria-hidden="true" />}
     </button>

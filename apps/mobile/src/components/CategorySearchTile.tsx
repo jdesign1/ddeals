@@ -22,7 +22,7 @@ function CategorySearchTile({
       className="flex w-full cursor-pointer items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm transition-colors hover:bg-fair-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fair-700"
       aria-label={`Browse all ${category.label.toLowerCase()} specials`}
     >
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-fair-50 ring-1 ring-fair-100">
+      <div className="dd-browse-image-tile flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-fair-50 ring-1 ring-fair-100">
         {category.representativeImage ? (
           <ProductImage
             src={category.representativeImage}
@@ -33,7 +33,7 @@ function CategorySearchTile({
             className="h-full w-full object-contain mix-blend-multiply"
           />
         ) : (
-          <ShoppingBasket className="h-6 w-6 text-fair-800" aria-hidden="true" />
+          <ShoppingBasket className="dd-browse-image-fallback h-6 w-6 text-fair-800" aria-hidden="true" />
         )}
       </div>
       <span className="min-w-0 flex-1">

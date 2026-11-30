@@ -6,7 +6,7 @@ import type { BrandSummary } from "@/lib/brand-browse";
 
 function BrandVisual({ brand }: { brand: BrandSummary }) {
   return (
-    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-fair-50 ring-1 ring-fair-100">
+    <div className="dd-browse-image-tile flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-fair-50 ring-1 ring-fair-100">
       {brand.representativeImage ? (
         <ProductImage
           src={brand.representativeImage}
@@ -17,7 +17,7 @@ function BrandVisual({ brand }: { brand: BrandSummary }) {
           className="h-full w-full object-contain mix-blend-multiply"
         />
       ) : (
-        <span className="font-display text-lg font-black uppercase text-fair-800" aria-hidden="true">
+        <span className="dd-browse-image-fallback font-display text-lg font-black uppercase text-fair-800" aria-hidden="true">
           {brand.name.slice(0, 1)}
         </span>
       )}
@@ -51,7 +51,7 @@ function BrandRail({
             aria-label={`Browse ${brand.name}, ${brand.realSaverCount} Real Saver${brand.realSaverCount === 1 ? "" : "s"}${brand.unreadRealSaverDealKeys.length > 0 ? ", includes new Real Saver items" : ""}`}
           >
             {brand.unreadRealSaverDealKeys.length > 0 && (
-              <span className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-white" aria-hidden="true" />
+              <span className="dd-new-indicator-dot absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-white" aria-hidden="true" />
             )}
             <BrandVisual brand={brand} />
             <span className="mt-3 line-clamp-1 w-full font-display text-base font-extrabold text-stone-900">{brand.name}</span>

@@ -66,7 +66,7 @@ const DidYouKnowCardView = memo(function DidYouKnowCardView({ card, hasNewData, 
       className={`group relative flex h-[11rem] w-full cursor-pointer flex-col rounded-3xl border px-5 py-4 text-left shadow-xs transition-transform active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 ${styles.card}`}
     >
       {hasNewData && (
-        <span className="absolute right-4 top-4 h-2.5 w-2.5 rounded-full bg-alert-600 ring-4 ring-white/80" aria-hidden="true" />
+        <span className="dd-new-indicator-dot absolute right-4 top-4 h-2.5 w-2.5 rounded-full bg-alert-600 ring-4 ring-white/80" aria-hidden="true" />
       )}
       <span className="flex h-14 w-14 shrink-0 items-center">
         <Image

@@ -153,12 +153,12 @@ function StoreCompareChart({ rows }: { rows: BarChartRow[] }) {
                 <div className="pointer-events-none absolute bottom-12 left-1/2 z-10 w-40 -translate-x-1/2 space-y-1 rounded-xl border border-stone-800 bg-stone-900 p-3 dd-type-meta text-white shadow-lg">
                   <p className="dd-type-meta dd-type-meta-strong text-stone-400">{row.storeName}</p>
                   <div className="flex justify-between gap-4">
-                    <span className="text-stone-300">Current Price:</span>
+                    <span className="text-stone-200">Current Price:</span>
                     <span className="font-extrabold text-white">${row.currentPrice.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <span className="text-stone-300">Recent Avg:</span>
-                    <span className="font-extrabold text-stone-300">${row.averagePrice.toFixed(2)}</span>
+                    <span className="text-stone-200">Recent Avg:</span>
+                    <span className="font-extrabold text-stone-200">${row.averagePrice.toFixed(2)}</span>
                   </div>
                   <div className="mt-1 flex justify-between gap-4 border-t border-stone-800 pt-1">
                     <span className="font-semibold text-stone-400">Status:</span>
@@ -171,7 +171,7 @@ function StoreCompareChart({ rows }: { rows: BarChartRow[] }) {
                         ${(row.currentPrice - row.averagePrice).toFixed(2)} Above Avg
                       </span>
                     ) : (
-                      <span className="font-extrabold text-stone-300">Equal to Avg</span>
+                      <span className="font-extrabold text-stone-200">Equal to Avg</span>
                     )}
                   </div>
                 </div>

@@ -54,7 +54,7 @@ export default function DealDetectiveEntryCard({
     >
       {notificationLabel && (
         <span
-          className="pointer-events-none absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-white"
+          className="dd-new-indicator-dot pointer-events-none absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-white"
           aria-hidden="true"
         />
       )}

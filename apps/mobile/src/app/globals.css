@@ -2044,6 +2044,13 @@ body:has(.dd-bottom-sheet:not(.dd-bottom-sheet-layer .dd-bottom-sheet)) .app-bot
   background-color: #a33f4b;
 }
 
+/* Small unread markers need a clearer red against dark cards, without the
+   pale ring that makes them look like unselected radio controls. */
+[data-theme="dark"] .dd-new-indicator-dot {
+  background-color: #c75c68;
+  box-shadow: none;
+}
+
 [data-theme="dark"] .bg-dodgy-600 {
   background-color: #896d26;
 }
@@ -2066,6 +2073,20 @@ body:has(.dd-bottom-sheet:not(.dd-bottom-sheet-layer .dd-bottom-sheet)) .app-bot
 }
 [data-theme="dark"] .product-image-content.mix-blend-multiply {
   mix-blend-mode: normal;
+}
+
+/* Browse thumbnails are small, so keep the retailer artwork on a warm light
+   tile instead of multiplying it into the dark green surface. */
+[data-theme="dark"] .dd-browse-image-tile {
+  background-color: #e8e1d5;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+}
+[data-theme="dark"] .dd-browse-image-tile img {
+  mix-blend-mode: normal;
+  filter: none;
+}
+[data-theme="dark"] .dd-browse-image-fallback {
+  color: #1d4329;
 }
 
 /* Top segmented filters keep the same dark selected state in both themes so
@@ -2133,7 +2154,7 @@ body:has(.dd-bottom-sheet:not(.dd-bottom-sheet-layer .dd-bottom-sheet)) .app-bot
 }
 
 [data-theme="dark"] .text-stone-400 {
-  color: #8f8373;
+  color: #9b8f80;
 }
 
 [data-theme="dark"] .text-stone-300 {
@@ -2167,6 +2188,13 @@ body:has(.dd-bottom-sheet:not(.dd-bottom-sheet-layer .dd-bottom-sheet)) .app-bot
 
 [data-theme="dark"] .border-stone-200 {
   border-color: #4a433b;
+}
+
+/* Opacity variants do not inherit the plain border override above. Their
+   light-mode grey was showing as a bright rule through Home's dark tables. */
+[data-theme="dark"] .border-stone-200\/80,
+[data-theme="dark"] .divide-stone-200\/80 > :not(:last-child) {
+  border-color: #3b3630;
 }
 
 /* Full product cards keep a quieter hairline in dark mode so the outline
