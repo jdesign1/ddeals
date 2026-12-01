@@ -4,6 +4,14 @@ import Image from "next/image";
 import WinkMascot from "../../../mobile/src/components/WinkMascot";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { PriceHistoryPoint } from "@dodgey-deals/shared";
+import {
+  DAILY_DEMO_CASE_LIMIT,
+  completeDailyDemoCase,
+  newZealandDay,
+  readDailyDemoProgress,
+  writeDailyDemoProgress,
+  type DailyDemoProgress,
+} from "./real-deal-daily-progress";
 
 type DealVerdict = "real" | "dodgy";
 type DemoItemOrder = [number, number];
@@ -102,6 +110,28 @@ function createItemOrders(cases: DemoCase[]): DemoItemOrders {
   return Object.fromEntries(cases.map(({ id }) => [id, Math.random() < 0.5 ? [0, 1] : [1, 0]])) as DemoItemOrders;
 }
 
+function browserStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function DailyDemoFinish({ completedCount, inline = false }: { completedCount: number; inline?: boolean }) {
+  const reachedLimit = completedCount >= DAILY_DEMO_CASE_LIMIT;
+  return (
+    <div className={`real-deal-finish${inline ? " real-deal-finish--inline" : ""}`} role="status">
+      <span className="real-deal-finish-label">Case closed</span>
+      <h3>{reachedLimit ? "Great work, detective." : "All caught up, detective."}</h3>
+      <p>{reachedLimit
+        ? "You’ve checked your three cases for today. Come back tomorrow for another go."
+        : "You’ve checked the live cases available right now. Check back when specials change."}</p>
+      <a className="real-deal-button real-deal-button--primary" href="#how-it-works">See how Dodgy Deal works</a>
+    </div>
+  );
+}
+
 function RetailerBadge({ store }: { store: string }) {
   const [failed, setFailed] = useState(false);
   const normalized = store.toLowerCase().replace(/[^a-z]/g, "");
@@ -163,7 +193,7 @@ function DealConfetti() {
 function PriceHistoryGraph({ item, points }: { item: DemoItem; points: PriceHistoryPoint[] }) {
   const chartWrapRef = useRef<HTMLDivElement>(null);
   const [chartScale, setChartScale] = useState(1);
-  const chartNow = useMemo(() => Date.now(), [item.id, points]);
+  const [chartNow] = useState(() => Date.now());
   const visiblePoints = useMemo(() => {
     const start = chartNow - 90 * 24 * 60 * 60 * 1000;
     const observed = points
@@ -301,6 +331,8 @@ function CaseSkeleton() {
 }
 
 export default function RealDealGame() {
+  const [dailyProgress, setDailyProgress] = useState<DailyDemoProgress | null>(null);
+  const progressRef = useRef<DailyDemoProgress | null>(null);
   const [cases, setCases] = useState<DemoCase[]>([]);
   const [caseOrder, setCaseOrder] = useState<number[]>([]);
   const [itemOrders, setItemOrders] = useState<DemoItemOrders>({});
@@ -309,6 +341,7 @@ export default function RealDealGame() {
   const [showPriceHistory, setShowPriceHistory] = useState(false);
   const [caseKey, setCaseKey] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [shouldLoad, setShouldLoad] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [historyPoints, setHistoryPoints] = useState<PriceHistoryPoint[]>([]);
@@ -321,24 +354,62 @@ export default function RealDealGame() {
     ? currentCase.items.map((_, index) => currentCase.items[itemOrders[currentCase.id]?.[index] ?? index])
     : [];
   const selectedItem = currentCase?.items.find((item) => item.id === selectedItemId) ?? null;
+  const selectedProductId = selectedItem?.productId ?? null;
+  const selectedStoreId = selectedItem?.storeId ?? null;
   const answered = selectedItem !== null;
+  const completedCount = dailyProgress?.completedCaseIds.length ?? 0;
+  const progressDate = dailyProgress?.date ?? null;
+  const finishedToday = completedCount >= DAILY_DEMO_CASE_LIMIT;
+  const noMoreCases = casePosition >= caseOrder.length - 1;
+
+  useEffect(() => {
+    const syncProgress = () => {
+      const storage = browserStorage();
+      const date = newZealandDay();
+      const next = !storage && progressRef.current?.date === date
+        ? progressRef.current
+        : readDailyDemoProgress(storage, date);
+      progressRef.current = next;
+      setDailyProgress((current) => current?.date === next.date
+        && current.completedCaseIds.join("|") === next.completedCaseIds.join("|") ? current : next);
+    };
+    syncProgress();
+    const interval = window.setInterval(syncProgress, 60_000);
+    window.addEventListener("focus", syncProgress);
+    window.addEventListener("storage", syncProgress);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", syncProgress);
+      window.removeEventListener("storage", syncProgress);
+    };
+  }, []);
 
   const loadCases = useCallback(async (signal?: AbortSignal) => {
+    const requestDate = progressRef.current?.date ?? null;
     setLoading(true);
     setLoadError(false);
     try {
       const response = await fetch("/api/real-deal-cases", { signal, cache: "no-store" });
       if (!response.ok) throw new Error("Current cases could not be loaded");
       const payload = await response.json() as GameDataResponse;
+      if (signal?.aborted || progressRef.current?.date !== requestDate) return;
       const nextCases = Array.isArray(payload.cases) ? payload.cases.filter((item) => item.items?.length === 2) : [];
       if (!nextCases.length) throw new Error("No current cases are available");
+      const completedCases = new Set(progressRef.current?.completedCaseIds ?? []);
+      const completedProducts = new Set(progressRef.current?.completedProductIds ?? []);
+      const unplayedIndexes = nextCases.flatMap((gameCase, index) => (
+        completedCases.has(gameCase.id) || gameCase.items.some((item) => completedProducts.has(item.productId)) ? [] : [index]
+      ));
       setCases(nextCases);
-      setCaseOrder(shuffle(nextCases.map((_, index) => index)));
+      setCaseOrder(shuffle(unplayedIndexes));
       setItemOrders(createItemOrders(nextCases));
       setCasePosition(0);
       setSelectedItemId(null);
       setShowPriceHistory(false);
       setHistoryPoints([]);
+      setHistoryLoading(false);
+      setHistoryError(false);
+      setLoadedDate(requestDate);
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
       setLoadError(true);
@@ -351,8 +422,8 @@ export default function RealDealGame() {
     const section = sectionRef.current;
     if (!section) return;
     if (typeof IntersectionObserver === "undefined") {
-      setShouldLoad(true);
-      return;
+      const timer = window.setTimeout(() => setShouldLoad(true), 0);
+      return () => window.clearTimeout(timer);
     }
 
     const observer = new IntersectionObserver(([entry]) => {
@@ -366,11 +437,14 @@ export default function RealDealGame() {
   }, []);
 
   useEffect(() => {
-    if (!shouldLoad) return;
+    if (!shouldLoad || !progressDate || finishedToday) return;
     const controller = new AbortController();
-    void loadCases(controller.signal);
-    return () => controller.abort();
-  }, [loadCases, shouldLoad]);
+    const timer = window.setTimeout(() => { void loadCases(controller.signal); }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [progressDate, finishedToday, loadCases, shouldLoad]);
 
   useEffect(() => {
     if (!selectedItemId) return;
@@ -379,17 +453,10 @@ export default function RealDealGame() {
   }, [selectedItemId]);
 
   useEffect(() => {
-    if (!selectedItem) {
-      setHistoryPoints([]);
-      setHistoryLoading(false);
-      setHistoryError(false);
-      return;
-    }
+    if (!selectedProductId || !selectedStoreId) return;
 
     const controller = new AbortController();
-    const params = new URLSearchParams({ productId: selectedItem.productId, storeId: selectedItem.storeId });
-    setHistoryLoading(true);
-    setHistoryError(false);
+    const params = new URLSearchParams({ productId: selectedProductId, storeId: selectedStoreId });
     void fetch(`/api/real-deal-history?${params}`, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok) throw new Error("History could not be loaded");
@@ -401,29 +468,49 @@ export default function RealDealGame() {
       })
       .finally(() => { if (!controller.signal.aborted) setHistoryLoading(false); });
     return () => controller.abort();
-  }, [selectedItem?.id, selectedItem?.productId, selectedItem?.storeId]);
+  }, [selectedItemId, selectedProductId, selectedStoreId]);
 
   useEffect(() => {
     if (caseKey > 0) questionRef.current?.focus();
   }, [caseKey]);
 
   const tryAnotherCase = () => {
+    if (finishedToday || noMoreCases) return;
     setSelectedItemId(null);
     setShowPriceHistory(false);
-    if (casePosition < caseOrder.length - 1) {
-      setCasePosition((position) => position + 1);
-    } else {
-      setCaseOrder(shuffle(cases.map((_, index) => index)));
-      setItemOrders(createItemOrders(cases));
-      setCasePosition(0);
-    }
+    setHistoryPoints([]);
+    setHistoryLoading(false);
+    setHistoryError(false);
+    setCasePosition((position) => position + 1);
     setCaseKey((key) => key + 1);
   };
 
-  const resetCase = () => {
-    setSelectedItemId(null);
-    setShowPriceHistory(false);
-    setCaseKey((key) => key + 1);
+  const selectItem = (itemId: string) => {
+    if (!currentCase || !progressRef.current || selectedItemId || progressRef.current.completedCaseIds.length >= DAILY_DEMO_CASE_LIMIT) return;
+    const storage = browserStorage();
+    const date = newZealandDay();
+    if (progressRef.current.date !== date) {
+      const nextDay = readDailyDemoProgress(storage, date);
+      progressRef.current = nextDay;
+      setDailyProgress(nextDay);
+      return;
+    }
+    const storedProgress = readDailyDemoProgress(storage, date);
+    const latestProgress = storedProgress.completedCaseIds.length > progressRef.current.completedCaseIds.length
+      ? storedProgress : progressRef.current;
+    if (latestProgress.completedCaseIds.length >= DAILY_DEMO_CASE_LIMIT) {
+      progressRef.current = latestProgress;
+      setDailyProgress(latestProgress);
+      return;
+    }
+    const nextProgress = completeDailyDemoCase(latestProgress, currentCase.id, currentCase.items.map((item) => item.productId));
+    progressRef.current = nextProgress;
+    writeDailyDemoProgress(storage, nextProgress);
+    setDailyProgress(nextProgress);
+    setHistoryPoints([]);
+    setHistoryLoading(true);
+    setHistoryError(false);
+    setSelectedItemId(itemId);
   };
 
   const historyLow = selectedItem?.stats.lowestPrice ?? null;
@@ -450,16 +537,19 @@ export default function RealDealGame() {
         </header>
 
         <div className="real-deal-game-card">
-          {loading ? <CaseSkeleton /> : loadError ? (
+          {!finishedToday && !loadError && (loading || loadedDate !== progressDate) ? <CaseSkeleton /> : loadError ? (
             <div className="real-deal-empty" role="status">
               <h3>Live specials aren’t available right now.</h3>
               <p>Try again in a moment to play with current supermarket products.</p>
               <button type="button" className="real-deal-button real-deal-button--primary" onClick={() => void loadCases()}>Try again</button>
             </div>
+          ) : finishedToday && !answered ? (
+            <DailyDemoFinish completedCount={completedCount} />
           ) : currentCase ? (
             <div key={`${caseKey}-${answered ? showPriceHistory ? "history" : "result" : "choice"}`} className="real-deal-case-content">
               {!answered ? (
                 <>
+                  <p className="real-deal-progress">Case {completedCount + 1} of {DAILY_DEMO_CASE_LIMIT}</p>
                   <h3 ref={questionRef} tabIndex={-1} className="real-deal-question">Select an item</h3>
                   <div className="real-deal-choice-grid" role="group" aria-label="Choose the item you think is a real saving">
                     {currentItems.map((item) => (
@@ -467,7 +557,7 @@ export default function RealDealGame() {
                         key={item.id}
                         type="button"
                         className="real-deal-choice"
-                        onClick={() => setSelectedItemId(item.id)}
+                        onClick={() => selectItem(item.id)}
                         aria-label={`${item.brand ? `${item.brand} ` : ""}${item.name}, ${item.unit || "size not listed"}, ${currency(item.price)} at ${item.store}. Select this item.`}
                       >
                         <ProductPhoto item={item} />
@@ -536,17 +626,18 @@ export default function RealDealGame() {
                     )}
                   </section>
 
-                  <div className="real-deal-actions">
-                    <button type="button" className="real-deal-button real-deal-button--secondary" onClick={resetCase}>Try again</button>
-                    <button type="button" className="real-deal-button real-deal-button--primary" onClick={tryAnotherCase}>Play next</button>
-                  </div>
+                  {finishedToday || noMoreCases
+                    ? <DailyDemoFinish completedCount={completedCount} inline />
+                    : <div className="real-deal-actions">
+                      <button type="button" className="real-deal-button real-deal-button--primary" onClick={tryAnotherCase}>Play next case</button>
+                    </div>}
                 </div>
               ) : null}
             </div>
-          ) : null}
+          ) : <DailyDemoFinish completedCount={completedCount} />}
         </div>
 
-        {showPriceHistory && answered && <p className="real-deal-download-prompt">Want to check your own specials? <a href="#how-it-works">Explore</a></p>}
+        {showPriceHistory && answered && !finishedToday && !noMoreCases && <p className="real-deal-download-prompt">Want to check your own specials? <a href="#how-it-works">Explore</a></p>}
       </div>
     </section>
   );

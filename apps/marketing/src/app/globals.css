@@ -72,6 +72,7 @@ main { width: 100%; margin: 0; overflow: hidden; background: var(--white); }
 .real-deal-intro > p:last-child { max-width: 620px; margin: 0 auto; color: var(--ink-soft); font-size: 1rem; line-height: 1.55; }
 .real-deal-game-card { max-width: 960px; margin: 0 auto; padding: clamp(20px, 3.5vw, 36px); border: 1px solid var(--line); border-radius: 22px; background: var(--white); box-shadow: none; }
 .real-deal-case-content { animation: real-deal-case-enter .24s ease-out both; }
+.real-deal-progress { margin: 0 0 8px; color: var(--fair-dark); font-size: .76rem; font-weight: 800; letter-spacing: .08em; text-align: center; text-transform: uppercase; }
 .real-deal-question { margin: 0 0 18px; text-align: center; font-family: "Manrope Local", ui-rounded, sans-serif; font-size: 1.2rem; font-weight: 750; line-height: 1.25; }
 .real-deal-question:focus { outline: none; }
 .real-deal-choice-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
@@ -147,6 +148,12 @@ main { width: 100%; margin: 0; overflow: hidden; background: var(--white); }
 .real-deal-button { min-height: 48px; padding: 0 19px; border: 1px solid var(--ink); border-radius: 999px; cursor: pointer; font-family: var(--font-inter), ui-sans-serif, sans-serif; font-size: .86rem; font-weight: 750; transition: transform .18s ease-out, background-color .18s ease-out, color .18s ease-out, border-color .18s ease-out; }
 .real-deal-button--primary { background: var(--ink); color: white; }
 .real-deal-button--secondary { background: white; color: var(--ink); }
+.real-deal-finish { max-width: 560px; margin: 8px auto; padding: 28px 24px; border: 1px solid #cce5d5; border-radius: 18px; background: #f2faf5; text-align: center; }
+.real-deal-finish--inline { margin-top: 22px; }
+.real-deal-finish-label { display: inline-block; margin-bottom: 10px; color: var(--fair-dark); font-size: .72rem; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.real-deal-finish h3 { margin: 0; font-family: "Manrope Local", ui-rounded, sans-serif; font-size: clamp(1.2rem, 2.4vw, 1.5rem); font-weight: 800; }
+.real-deal-finish p { max-width: 420px; margin: 10px auto 18px; color: var(--ink-soft); font-size: .93rem; line-height: 1.5; }
+.real-deal-finish .real-deal-button { display: inline-flex; align-items: center; justify-content: center; text-align: center; }
 .real-deal-empty { max-width: 540px; margin: 28px auto 8px; padding: 25px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); text-align: center; }
 .real-deal-empty h3 { margin: 0; font-family: "Manrope Local", ui-rounded, sans-serif; font-size: 1.05rem; font-weight: 800; }
 .real-deal-empty p { margin: 9px 0 17px; color: var(--ink-soft); font-size: .9rem; line-height: 1.5; }

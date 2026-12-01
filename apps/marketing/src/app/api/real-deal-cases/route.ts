@@ -14,7 +14,9 @@ export const dynamic = "force-dynamic";
 
 const MIN_HISTORY_DAYS = 14;
 const MAX_CANDIDATES_PER_VERDICT = 120;
-const MAX_CASES = 3;
+// Give a returning visitor alternatives if today's first three pairs changed.
+// The browser still offers at most three completed rounds per NZ day.
+const MAX_CASES = 12;
 
 interface PublishedGameRow extends PublishedAssessmentRow {
   product_id: string;
