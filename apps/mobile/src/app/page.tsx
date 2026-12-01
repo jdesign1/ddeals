@@ -51,7 +51,7 @@ import type { DealFilter } from "@/lib/deal-filters";
 import ProductListCard from "@/components/ProductListCard";
 import CategoryPicker from "@/components/CategoryPicker";
 import DealSnapshotRail from "@/components/DealSnapshotRail";
-import DidYouKnowCarousel from "@/components/DidYouKnowCarousel";
+import DidYouKnowCarousel, { DidYouKnowCarouselSkeleton } from "@/components/DidYouKnowCarousel";
 import LoadingMascot from "@/components/LoadingMascot";
 import ErrorState from "@/components/ErrorState";
 import EmptyState from "@/components/EmptyState";
@@ -693,6 +693,7 @@ export default function HomePage() {
     openRequested: newSpecialsOpenRequested,
     previewOpenRequested,
     launchDecisionReady,
+    didYouKnowLaunchSeed,
   } = useNewSpecialsData();
   const { markReviewed, requestDailyGamesOpen } = useNewSpecialsActions();
   const { unreadAlerts, notificationsReady } = useNotificationsData();
@@ -1427,6 +1428,7 @@ export default function HomePage() {
                       publicationKey={cataloguePublicationKey}
                       publicationComplete={cataloguePublicationComplete}
                       storageScope={didYouKnowStorageScope}
+                      launchSeed={didYouKnowLaunchSeed}
                       onBrowse={handleDidYouKnowBrowse}
                     />
                   );
@@ -1631,25 +1633,6 @@ function HomeCatalogueSkeleton() {
         </div>
       </section>
     </div>
-  );
-}
-
-/** Reserve the Did you know belt's position while its deferred catalogue pass runs. */
-function DidYouKnowCarouselSkeleton() {
-  return (
-    <section className="flex flex-col gap-3 bg-white py-4" aria-hidden="true">
-      <div className="mx-5">
-        <div className="dd-skeleton-shimmer h-6 w-36 rounded" />
-      </div>
-      <div className="hide-scrollbar -mx-5 flex gap-3 overflow-hidden px-5">
-        <div className="dd-skeleton-shimmer h-[11rem] w-[92%] shrink-0 rounded-3xl" />
-        <div className="dd-skeleton-shimmer h-[11rem] w-[92%] shrink-0 rounded-3xl" />
-      </div>
-      <div className="mt-3 flex h-1.5 items-center justify-center gap-1.5" aria-hidden="true">
-        <div className="dd-skeleton-shimmer h-1.5 w-4 rounded-full" />
-        <div className="dd-skeleton-shimmer h-1.5 w-1.5 rounded-full" />
-      </div>
-    </section>
   );
 }
 

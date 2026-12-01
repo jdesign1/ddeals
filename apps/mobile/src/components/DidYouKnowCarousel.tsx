@@ -21,6 +21,7 @@ interface DidYouKnowCarouselProps {
   publicationKey: string | null;
   publicationComplete: boolean;
   storageScope: string;
+  launchSeed: number | null;
   onBrowse: (card: DidYouKnowCard) => void;
 }
 
@@ -46,12 +47,104 @@ const ACCENT_STYLES: Record<DidYouKnowAccent, {
   },
 };
 
+interface StoredDidYouKnowOrder {
+  launchSeed: number;
+  firstCardKey: string;
+}
+
+const DID_YOU_KNOW_ORDER_STORAGE_PREFIX = "dodgey-deals:did-you-know-order:v1";
+
+function readStoredOrder(storageScope: string): StoredDidYouKnowOrder | null {
+  try {
+    const raw = window.localStorage.getItem(`${DID_YOU_KNOW_ORDER_STORAGE_PREFIX}:${storageScope}`);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    const order = value as Partial<StoredDidYouKnowOrder>;
+    return Number.isInteger(order.launchSeed) && typeof order.firstCardKey === "string"
+      ? { launchSeed: order.launchSeed as number, firstCardKey: order.firstCardKey }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredOrder(storageScope: string, order: StoredDidYouKnowOrder): void {
+  try {
+    window.localStorage.setItem(`${DID_YOU_KNOW_ORDER_STORAGE_PREFIX}:${storageScope}`, JSON.stringify(order));
+  } catch {
+    // The per-launch shuffle still works in memory when storage is unavailable.
+  }
+}
+
+function shuffleCards<T>(cards: readonly T[], launchSeed: number, groupSalt: number): T[] {
+  const shuffled = [...cards];
+  let state = (launchSeed ^ groupSalt) >>> 0;
+  if (state === 0) state = 0x6d2b79f5;
+  const nextRandom = () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 0x1_0000_0000;
+  };
+
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(nextRandom() * (index + 1));
+    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+  }
+  return shuffled;
+}
+
+function orderDidYouKnowCards(
+  cards: readonly DidYouKnowCard[],
+  newCardKeys: ReadonlySet<string>,
+  launchSeed: number,
+  previousOrder: StoredDidYouKnowOrder | null,
+): DidYouKnowCard[] {
+  const unreadCards = cards.filter((card) => newCardKeys.has(getDidYouKnowCardKey(card)));
+  const readCards = cards.filter((card) => !newCardKeys.has(getDidYouKnowCardKey(card)));
+  const ordered = [
+    ...shuffleCards(unreadCards, launchSeed, 0x9e3779b9),
+    ...shuffleCards(readCards, launchSeed, 0x85ebca6b),
+  ];
+  if (ordered.length < 2 || previousOrder?.launchSeed === launchSeed) return ordered;
+
+  const firstCardKey = getDidYouKnowCardKey(ordered[0]);
+  if (firstCardKey !== previousOrder?.firstCardKey) return ordered;
+
+  // Keep unread cards first while avoiding the same lead card on consecutive launches.
+  const firstIsUnread = newCardKeys.has(firstCardKey);
+  const replacementIndex = ordered.findIndex((card, index) => (
+    index > 0 && newCardKeys.has(getDidYouKnowCardKey(card)) === firstIsUnread
+  ));
+  if (replacementIndex > 0) [ordered[0], ordered[replacementIndex]] = [ordered[replacementIndex], ordered[0]];
+  return ordered;
+}
+
 function formatMetric(card: DidYouKnowCard): string {
   const value = new Intl.NumberFormat("en-NZ", {
     useGrouping: false,
     maximumFractionDigits: card.metricFormat === "percentage" ? 1 : 0,
   }).format(card.metric);
   return card.metricFormat === "percentage" ? `${value}%` : value;
+}
+
+export function DidYouKnowCarouselSkeleton() {
+  return (
+    <section className="flex flex-col gap-3 bg-white py-4" aria-hidden="true">
+      <div className="mx-5">
+        <div className="dd-skeleton-shimmer h-6 w-36 rounded" />
+      </div>
+      <div className="hide-scrollbar -mx-5 flex gap-3 overflow-hidden px-5">
+        <div className="dd-skeleton-shimmer h-[11rem] w-[92%] shrink-0 rounded-3xl" />
+        <div className="dd-skeleton-shimmer h-[11rem] w-[92%] shrink-0 rounded-3xl" />
+      </div>
+      <div className="mt-3 flex h-1.5 items-center justify-center gap-1.5" aria-hidden="true">
+        <div className="dd-skeleton-shimmer h-1.5 w-4 rounded-full" />
+        <div className="dd-skeleton-shimmer h-1.5 w-1.5 rounded-full" />
+      </div>
+    </section>
+  );
 }
 
 const DidYouKnowCardView = memo(function DidYouKnowCardView({ card, hasNewData, onBrowse }: { card: DidYouKnowCard; hasNewData: boolean; onBrowse: (card: DidYouKnowCard) => void }) {
@@ -94,8 +187,9 @@ const DidYouKnowCardView = memo(function DidYouKnowCardView({ card, hasNewData, 
   );
 });
 
-function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storageScope, onBrowse }: DidYouKnowCarouselProps) {
+function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storageScope, launchSeed, onBrowse }: DidYouKnowCarouselProps) {
   const [seenState, setSeenState] = useState<ReturnType<typeof readDidYouKnowSeenState>>(null);
+  const [previousOrder, setPreviousOrder] = useState<StoredDidYouKnowOrder | null>(null);
   const [storageReady, setStorageReady] = useState(false);
 
   // These effects hydrate and initialise a localStorage-backed unread cue.
@@ -103,17 +197,15 @@ function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storag
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setStorageReady(false);
-    setSeenState(readDidYouKnowSeenState(storageScope));
-    setStorageReady(true);
-  }, [storageScope]);
-
-  useEffect(() => {
-    if (!storageReady || !publicationComplete || !publicationKey || cards.length === 0) return;
-    if (!seenState) {
-      const initialState = createDidYouKnowSeenState(cards, publicationKey);
-      if (writeDidYouKnowSeenState(initialState, storageScope)) setSeenState(initialState);
+    let nextSeenState = readDidYouKnowSeenState(storageScope);
+    if (!nextSeenState && publicationComplete && publicationKey && cards.length > 0) {
+      nextSeenState = createDidYouKnowSeenState(cards, publicationKey);
+      writeDidYouKnowSeenState(nextSeenState, storageScope);
     }
-  }, [cards, publicationComplete, publicationKey, seenState, storageReady, storageScope]);
+    setSeenState(nextSeenState);
+    setPreviousOrder(readStoredOrder(storageScope));
+    setStorageReady(true);
+  }, [cards, publicationComplete, publicationKey, storageScope]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const newCardKeys = useMemo(() => new Set(
@@ -121,12 +213,18 @@ function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storag
       ? cards.filter((card) => hasNewDidYouKnowCardData(card, seenState)).map(getDidYouKnowCardKey)
       : [],
   ), [cards, publicationComplete, publicationKey, seenState, storageReady]);
-  const orderedCards = useMemo(() => {
-    if (newCardKeys.size === 0) return cards;
-    const unreadCards = cards.filter((card) => newCardKeys.has(getDidYouKnowCardKey(card)));
-    const readCards = cards.filter((card) => !newCardKeys.has(getDidYouKnowCardKey(card)));
-    return [...unreadCards, ...readCards];
-  }, [cards, newCardKeys]);
+  const orderedCards = useMemo(
+    () => launchSeed === null ? [] : orderDidYouKnowCards(cards, newCardKeys, launchSeed, previousOrder),
+    [cards, launchSeed, newCardKeys, previousOrder],
+  );
+
+  useEffect(() => {
+    if (!storageReady || launchSeed === null || orderedCards.length === 0) return;
+    writeStoredOrder(storageScope, {
+      launchSeed,
+      firstCardKey: getDidYouKnowCardKey(orderedCards[0]),
+    });
+  }, [launchSeed, orderedCards, storageReady, storageScope]);
 
   const markSeen = useCallback((card: DidYouKnowCard) => {
     if (!storageReady || !publicationComplete || !publicationKey) return;
@@ -139,6 +237,7 @@ function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storag
   }, [markSeen, onBrowse]);
 
   if (cards.length === 0) return null;
+  if (!storageReady || launchSeed === null || orderedCards.length === 0) return <DidYouKnowCarouselSkeleton />;
 
   return (
     <section className="flex flex-col gap-3 bg-white py-4" aria-labelledby="did-you-know-title">
