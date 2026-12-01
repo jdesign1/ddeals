@@ -48,9 +48,10 @@ export default function AppHeader({
   const { override } = useHeaderOverride();
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter } = useSearchInput();
-  const { loadingProducts } = useSearchCatalogue();
+  const { loadingProducts, cataloguePublicationComplete } = useSearchCatalogue();
   const {
     digest,
+    launchDecisionReady,
     popupEligible,
     popupSuppressedUntilHomeExit,
     openRequested,
@@ -92,6 +93,8 @@ export default function AppHeader({
 
   const shouldPresentNewSpecialsModal = isLaunchSplashFinished
     && !loadingProducts
+    && cataloguePublicationComplete
+    && launchDecisionReady
     && (digest?.total ?? 0) > 0
     && pathname === "/"
     && !popupSuppressedUntilHomeExit;
