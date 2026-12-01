@@ -22,6 +22,7 @@ import ForYouCategoryRail from "@/components/ForYouCategoryRail";
 import RealSaverCategoryRail, { type RealSaverCategoryCount } from "@/components/RealSaverCategoryRail";
 import BrandRail from "@/components/BrandRail";
 import DealDetectiveEntryCard from "@/components/DealDetectiveEntryCard";
+import HomeVisitSummaryCard, { type HomeVisitSummaryCategory } from "@/components/HomeVisitSummaryCard";
 import LoggedOutAccountCard from "@/components/LoggedOutAccountCard";
 import DismissWorthAnotherLookSheet from "@/components/DismissWorthAnotherLookSheet";
 import CategoryInterestsSheet from "@/components/CategoryInterestsSheet";
@@ -81,8 +82,11 @@ import {
   type DidYouKnowCardsWithVerdictSummary,
 } from "@/lib/did-you-know";
 import { buildBrandSummaries, type BrandSummary } from "@/lib/brand-browse";
+import { useNotificationsData } from "@/lib/notifications-context";
+import { useWatchlistData } from "@/lib/watchlist-context";
 
 const WORTH_ANOTHER_LOOK_DISMISSAL_STORAGE_PREFIX = "dodgey-deals:worth-another-look-dismissed:v1";
+const HOME_VISIT_SUMMARY_DISMISSAL_STORAGE_PREFIX = "dodgey-deals:home-visit-summary-dismissed:v1";
 const EMPTY_AVAILABLE_STORE_KEYS: string[] = [];
 const EMPTY_CURRENT_SPECIAL_SUMMARY: CurrentSpecialSummary = {
   counts: { newworld: 0, paknsave: 0, woolworths: 0, chemistwarehouse: 0, foursquare: 0 },
@@ -96,6 +100,32 @@ const EMPTY_DID_YOU_KNOW_SUMMARY: DidYouKnowCardsWithVerdictSummary = {
 };
 const EMPTY_PREVIOUSLY_CHECKED_DEALS: CheckDealsRailItem[] = [];
 const EMPTY_BRAND_SUMMARIES: BrandSummary[] = [];
+const EMPTY_PRODUCT_ID_SET: ReadonlySet<string> = new Set();
+
+interface HomeVisitSummaryDismissal {
+  alertIds: string[];
+  dealEventKeys: string[];
+}
+
+const EMPTY_HOME_VISIT_SUMMARY_DISMISSAL: HomeVisitSummaryDismissal = {
+  alertIds: [],
+  dealEventKeys: [],
+};
+
+function readHomeVisitSummaryDismissal(storageKey: string | null): HomeVisitSummaryDismissal {
+  if (typeof window === "undefined" || !storageKey) return EMPTY_HOME_VISIT_SUMMARY_DISMISSAL;
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "null");
+    if (!parsed || typeof parsed !== "object") return EMPTY_HOME_VISIT_SUMMARY_DISMISSAL;
+    const value = parsed as Partial<HomeVisitSummaryDismissal>;
+    return {
+      alertIds: Array.isArray(value.alertIds) ? value.alertIds.filter((id): id is string => typeof id === "string") : [],
+      dealEventKeys: Array.isArray(value.dealEventKeys) ? value.dealEventKeys.filter((key): key is string => typeof key === "string") : [],
+    };
+  } catch {
+    return EMPTY_HOME_VISIT_SUMMARY_DISMISSAL;
+  }
+}
 
 /**
  * Home tab. Ported from Prototype/index.html's `SearchTab` (its
@@ -482,12 +512,18 @@ function updateLatestPublishedAt(
   return latestPublishedAt;
 }
 
+interface UnreadRealSaverDealEntry {
+  dealKey: string;
+  eventKey: string;
+  productId: string;
+}
+
 function buildUnreadRealSaverDealKeysByCategory(
   realSavers: readonly FlatDeal[],
   selectedStores: readonly string[],
   unreadDealKeys: ReadonlySet<string> | null,
-): Map<string, string[]> {
-  const unreadByCategory = new Map<string, string[]>();
+): Map<string, UnreadRealSaverDealEntry[]> {
+  const unreadByCategory = new Map<string, UnreadRealSaverDealEntry[]>();
   if (!unreadDealKeys?.size) return unreadByCategory;
 
   for (const { product } of realSavers) {
@@ -502,9 +538,13 @@ function buildUnreadRealSaverDealKeysByCategory(
 
       const dealKey = getNewSpecialDealKey(product.id, deal.store);
       if (!unreadDealKeys.has(dealKey)) continue;
-      const categoryDealKeys = unreadByCategory.get(category) ?? [];
-      categoryDealKeys.push(dealKey);
-      unreadByCategory.set(category, categoryDealKeys);
+      const categoryDeals = unreadByCategory.get(category) ?? [];
+      categoryDeals.push({
+        dealKey,
+        eventKey: JSON.stringify([dealKey, deal.saleStartedAt, deal.price]),
+        productId: product.id,
+      });
+      unreadByCategory.set(category, categoryDeals);
     }
   }
 
@@ -632,6 +672,7 @@ export default function HomePage() {
   const {
     products,
     loadingProducts,
+    catalogueLiveLoaded,
     cataloguePublicationKey,
     cataloguePublicationComplete,
     error,
@@ -643,8 +684,19 @@ export default function HomePage() {
   const { hasOpenedAuthSheet, isAuthSheetOpen } = useAuthOverlay();
   const { openAuthSheet } = useAuthActions();
   const { updateCategoryInterests, dismissCategoryInterestsPrompt } = useAuthCategoryInterestsActions();
-  const { digest, canOpenDailyGames } = useNewSpecialsData();
+  const {
+    digest,
+    canOpenDailyGames,
+    popupEligible,
+    popupShownThisSession,
+    popupSuppressedUntilHomeExit,
+    openRequested: newSpecialsOpenRequested,
+    previewOpenRequested,
+    launchDecisionReady,
+  } = useNewSpecialsData();
   const { markReviewed, requestDailyGamesOpen } = useNewSpecialsActions();
+  const { unreadAlerts, notificationsReady } = useNotificationsData();
+  const { savedProductIds, savedItemsReady } = useWatchlistData();
   const accessToken = session?.access_token ?? null;
   // `selectedStores` lives in `SearchProvider`, not on either surface, so a
   // supermarket choice carries between Check deals and full-screen search.
@@ -676,6 +728,9 @@ export default function HomePage() {
   const worthAnotherLookStorageKey = session?.user?.id
     ? `${WORTH_ANOTHER_LOOK_DISMISSAL_STORAGE_PREFIX}:${session.user.id}`
     : null;
+  const homeVisitSummaryStorageKey = user?.id
+    ? `${HOME_VISIT_SUMMARY_DISMISSAL_STORAGE_PREFIX}:${user.id}`
+    : null;
   const storedDismissedWorthAnotherLookKeys = useMemo(() => {
     if (typeof window === "undefined" || !worthAnotherLookStorageKey) return new Set<string>();
 
@@ -690,6 +745,17 @@ export default function HomePage() {
   const dismissedWorthAnotherLookKeys = dismissedWorthAnotherLookOverride.scope === worthAnotherLookStorageKey
     ? dismissedWorthAnotherLookOverride.keys
     : storedDismissedWorthAnotherLookKeys;
+  const [dismissedHomeVisitSummaryOverride, setDismissedHomeVisitSummaryOverride] = useState<{
+    storageKey: string | null;
+    value: HomeVisitSummaryDismissal;
+  }>({ storageKey: null, value: EMPTY_HOME_VISIT_SUMMARY_DISMISSAL });
+  const storedDismissedHomeVisitSummary = useMemo(
+    () => readHomeVisitSummaryDismissal(homeVisitSummaryStorageKey),
+    [homeVisitSummaryStorageKey],
+  );
+  const dismissedHomeVisitSummary = dismissedHomeVisitSummaryOverride.storageKey === homeVisitSummaryStorageKey
+    ? dismissedHomeVisitSummaryOverride.value
+    : storedDismissedHomeVisitSummary;
   const beltOrderScope = getNewSpecialsStorageScope(user?.id, isAnonymousSession);
   const didYouKnowStorageScope = getDidYouKnowScope(beltOrderScope, selectedStores);
   const [checkDealsBeltOrder, setCheckDealsBeltOrder] = useState<CheckDealsBeltId[]>(() => [...DEFAULT_CHECK_DEALS_BELT_ORDER]);
@@ -937,6 +1003,89 @@ export default function HomePage() {
     () => new Set(unreadRealSaverDealKeysByCategory.keys()),
     [unreadRealSaverDealKeysByCategory],
   );
+  const currentSpecialProductIds = useMemo<ReadonlySet<string>>(() => {
+    if (!catalogueLiveLoaded) return EMPTY_PRODUCT_ID_SET;
+    const productIds = new Set<string>();
+    for (const product of products) {
+      if (product.currentDeals.some((deal) => deal.isOnSpecial === true)) productIds.add(product.id);
+    }
+    return productIds;
+  }, [catalogueLiveLoaded, products]);
+  const currentSpecialWatchlistAlerts = useMemo(() => {
+    if (!savedItemsReady || !notificationsReady) return [];
+    return unreadAlerts.filter((alert) =>
+      savedProductIds.has(alert.product_id) && currentSpecialProductIds.has(alert.product_id),
+    );
+  }, [currentSpecialProductIds, notificationsReady, savedItemsReady, savedProductIds, unreadAlerts]);
+  const homeVisitSummary = useMemo(() => {
+    const dismissedAlertIds = new Set(dismissedHomeVisitSummary.alertIds);
+    const dismissedDealEventKeys = new Set(dismissedHomeVisitSummary.dealEventKeys);
+    const visibleAlerts = currentSpecialWatchlistAlerts.filter((alert) => !dismissedAlertIds.has(alert.id));
+    const visibleDealsByCategory = new Map<string, UnreadRealSaverDealEntry[]>();
+    for (const category of preferredCategories) {
+      const visibleDeals = (unreadRealSaverDealKeysByCategory.get(category) ?? [])
+        .filter((deal) => !dismissedDealEventKeys.has(deal.eventKey));
+      if (visibleDeals.length > 0) visibleDealsByCategory.set(category, visibleDeals);
+    }
+    const categories: HomeVisitSummaryCategory[] = [...visibleDealsByCategory.entries()].map(([category, deals]) => ({
+      category,
+      count: new Set(deals.map((deal) => deal.productId)).size,
+    }));
+    const visibleCategoryDeals = [...visibleDealsByCategory.values()].flat();
+    return {
+      watchlistUpdateCount: new Set(visibleAlerts.map((alert) => alert.product_id)).size,
+      alertIds: visibleAlerts.map((alert) => alert.id),
+      categories,
+      dealKeys: visibleCategoryDeals.map((deal) => deal.dealKey),
+      dealEventKeys: visibleCategoryDeals.map((deal) => deal.eventKey),
+    };
+  }, [currentSpecialWatchlistAlerts, dismissedHomeVisitSummary, preferredCategories, unreadRealSaverDealKeysByCategory]);
+  const dismissHomeVisitSummary = useCallback(() => {
+    const activeAlertIds = new Set(currentSpecialWatchlistAlerts.map((alert) => alert.id));
+    const activeDealEventKeys = new Set(preferredCategories.flatMap((category) =>
+      (unreadRealSaverDealKeysByCategory.get(category) ?? []).map((deal) => deal.eventKey),
+    ));
+    const dismissal: HomeVisitSummaryDismissal = {
+      alertIds: [...new Set([
+        ...dismissedHomeVisitSummary.alertIds.filter((id) => activeAlertIds.has(id)),
+        ...homeVisitSummary.alertIds,
+      ])],
+      dealEventKeys: [...new Set([
+        ...dismissedHomeVisitSummary.dealEventKeys.filter((key) => activeDealEventKeys.has(key)),
+        ...homeVisitSummary.dealEventKeys,
+      ])],
+    };
+    setDismissedHomeVisitSummaryOverride({ storageKey: homeVisitSummaryStorageKey, value: dismissal });
+    if (!homeVisitSummaryStorageKey) return;
+    try {
+      window.localStorage.setItem(homeVisitSummaryStorageKey, JSON.stringify(dismissal));
+    } catch {
+      // The in-memory dismissal still hides this snapshot for the current visit.
+    }
+  }, [currentSpecialWatchlistAlerts, dismissedHomeVisitSummary, homeVisitSummary, homeVisitSummaryStorageKey, preferredCategories, unreadRealSaverDealKeysByCategory]);
+  const showHomeVisitSummary = Boolean(
+    !isSearchActive
+    && dealFilter === "all"
+    && !loadingProducts
+    && catalogueLiveLoaded
+    && cataloguePublicationComplete
+    && launchDecisionReady
+    && !authLoading
+    && user
+    && !isAnonymousSession
+    && profile?.onboarding_complete
+    && Boolean(profile?.category_interests_prompted_at)
+    && savedItemsReady
+    && notificationsReady
+    && !isAuthSheetOpen
+    && !isCategoryInterestsSheetOpen
+    && !popupEligible
+    && !newSpecialsOpenRequested
+    && !previewOpenRequested
+    && !popupSuppressedUntilHomeExit
+    && !popupShownThisSession
+    && (homeVisitSummary.watchlistUpdateCount > 0 || homeVisitSummary.categories.length > 0),
+  );
   const allWorstDodgyDeals = snapshotDealGroups.dodgy;
   const newTopSavingsDeals = newForYouFilterActive ? snapshotDealGroups.newSavings : [];
   const newWorstDodgyDeals = newForYouFilterActive ? snapshotDealGroups.newDodgy : [];
@@ -1022,7 +1171,7 @@ export default function HomePage() {
 
   const handleForYouCategoryOpen = useCallback((category: string) => {
     if (!preferredCategories.includes(category)) return;
-    const unreadDealKeys = unreadRealSaverDealKeysByCategory.get(category);
+    const unreadDealKeys = unreadRealSaverDealKeysByCategory.get(category)?.map((deal) => deal.dealKey);
     if (unreadDealKeys?.length) markReviewed(unreadDealKeys, "real");
     openSearchForFilter("real", { focus: false, category });
   }, [markReviewed, openSearchForFilter, preferredCategories, unreadRealSaverDealKeysByCategory]);
@@ -1181,6 +1330,14 @@ export default function HomePage() {
 
       {!isSearchActive && !loadingProducts && !error && (
         <>
+          {showHomeVisitSummary && (
+            <HomeVisitSummaryCard
+              watchlistUpdateCount={homeVisitSummary.watchlistUpdateCount}
+              categories={homeVisitSummary.categories}
+              onOpenCategory={handleForYouCategoryOpen}
+              onDismiss={dismissHomeVisitSummary}
+            />
+          )}
           {/* Tab track background changed from `bg-stone-100` (grey) to
               `bg-white` (2026-08-14, Jay: "make the non active state for
               tabs white, not grey") -- this track has no background of its

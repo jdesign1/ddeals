@@ -34,6 +34,7 @@ interface NotificationsContextValue {
   notificationError: string | null;
   unreadCount: number;
   unreadAlerts: ReadonlyArray<UnreadListAlert>;
+  notificationsReady: boolean;
   unreadListItemKeys: ReadonlySet<string>;
   unreadVerdictChangeListItemKeys: ReadonlySet<string>;
   hasUnreadWatchlistUpdates: boolean;
@@ -52,6 +53,7 @@ export type NotificationsDataContextValue = Pick<
   | "notificationError"
   | "unreadCount"
   | "unreadAlerts"
+  | "notificationsReady"
   | "unreadListItemKeys"
   | "unreadVerdictChangeListItemKeys"
   | "hasUnreadWatchlistUpdates"
@@ -112,6 +114,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [pushAvailableOnDevice, setPushAvailableOnDevice] = useState(false);
   const [pushPermissionState, setPushPermissionState] = useState<PermissionState | null>(null);
   const [unreadAlerts, setUnreadAlerts] = useState<UnreadListAlert[]>([]);
+  const [notificationsLoadedUserId, setNotificationsLoadedUserId] = useState<string | null>(null);
+  const notificationsReady = !userId || notificationsLoadedUserId === userId;
   const [notificationError, setNotificationError] = useState<string | null>(null);
   const registeredTokenRef = useRef<string | null>(null);
   const viewedRequestsRef = useRef(new Set<string>());
@@ -128,6 +132,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refreshNotificationsTokenRef.current = null;
       setUnreadAlerts([]);
       setPushEnabledState(false);
+      setNotificationsLoadedUserId(userId ? null : "signed-out");
     }, 0);
     return () => window.clearTimeout(timer);
   }, [userId]);
@@ -146,6 +151,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (!isCurrentRefresh()) return;
         setPushEnabledState(false);
         setUnreadAlerts([]);
+        if (!user || !client) setNotificationsLoadedUserId(userId ?? "signed-out");
         return;
       }
 
@@ -167,6 +173,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           if (!isCurrentRefresh()) return;
           setPushEnabledState(false);
           setUnreadAlerts([]);
+          setNotificationsLoadedUserId(user.id);
           return;
         }
       }
@@ -197,6 +204,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           if (process.env.NODE_ENV !== "production") {
             console.warn("[notifications] Could not load unread updates", unreadResult.error.message);
           }
+          if (isCurrentRefresh()) setNotificationsLoadedUserId(user.id);
           return;
         }
         const page = (unreadResult.data ?? []) as UnreadListAlert[];
@@ -216,6 +224,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         }
         return filteredUnreadAlerts;
       });
+      setNotificationsLoadedUserId(user.id);
     })();
 
     const requestEntry = { key: refreshIdentityKey, promise: request };
@@ -493,6 +502,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     notificationError,
     unreadCount: unreadAlerts.length,
     unreadAlerts,
+    notificationsReady,
     unreadListItemKeys,
     unreadVerdictChangeListItemKeys,
     hasUnreadWatchlistUpdates,
@@ -504,6 +514,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     hasUnreadWatchlistUpdates,
     markListItemViewed,
     notificationError,
+    notificationsReady,
     openNotificationSettings,
     pushEnabled,
     pushAvailableOnDevice,
@@ -525,11 +536,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       notificationError,
       unreadCount: unreadAlerts.length,
       unreadAlerts,
+      notificationsReady,
       unreadListItemKeys,
       unreadVerdictChangeListItemKeys,
       hasUnreadWatchlistUpdates,
     }),
-    [hasUnreadWatchlistUpdates, notificationError, pushAvailableOnDevice, pushEnabled, pushPermissionState, pushReady, unreadAlerts, unreadListItemKeys, unreadVerdictChangeListItemKeys],
+    [hasUnreadWatchlistUpdates, notificationError, notificationsReady, pushAvailableOnDevice, pushEnabled, pushPermissionState, pushReady, unreadAlerts, unreadListItemKeys, unreadVerdictChangeListItemKeys],
   );
 
   const actionsValue = useMemo<NotificationsActionsContextValue>(
