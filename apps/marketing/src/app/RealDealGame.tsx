@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import WinkMascot from "../../../mobile/src/components/WinkMascot";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import type { PriceHistoryPoint } from "@dodgey-deals/shared";
 import {
   DAILY_DEMO_CASE_LIMIT,
@@ -118,12 +118,12 @@ function browserStorage(): Storage | null {
   }
 }
 
-function DailyDemoFinish({ completedCount, inline = false }: { completedCount: number; inline?: boolean }) {
+function DailyDemoFinish({ completedCount, headingRef }: { completedCount: number; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const reachedLimit = completedCount >= DAILY_DEMO_CASE_LIMIT;
   return (
-    <div className={`real-deal-finish${inline ? " real-deal-finish--inline" : ""}`} role="status">
+    <div className="real-deal-finish" role="status">
       <span className="real-deal-finish-label">Case closed</span>
-      <h3>{reachedLimit ? "Great work, detective." : "All caught up, detective."}</h3>
+      <h2 id="real-deal-title" ref={headingRef} tabIndex={-1}>{reachedLimit ? "Great work, detective." : "All caught up, detective."}</h2>
       <p>{reachedLimit
         ? "You’ve checked your three cases for today. Come back tomorrow for another go."
         : "You’ve checked the live cases available right now. Check back when specials change."}</p>
@@ -339,6 +339,7 @@ export default function RealDealGame() {
   const [casePosition, setCasePosition] = useState(0);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
+  const [showClosedCase, setShowClosedCase] = useState(false);
   const [caseKey, setCaseKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export default function RealDealGame() {
   const [historyError, setHistoryError] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const questionRef = useRef<HTMLHeadingElement>(null);
+  const closedHeadingRef = useRef<HTMLHeadingElement>(null);
   const currentCase = cases[caseOrder[casePosition] ?? -1] ?? null;
   const currentItems = currentCase
     ? currentCase.items.map((_, index) => currentCase.items[itemOrders[currentCase.id]?.[index] ?? index])
@@ -361,6 +363,8 @@ export default function RealDealGame() {
   const progressDate = dailyProgress?.date ?? null;
   const finishedToday = completedCount >= DAILY_DEMO_CASE_LIMIT;
   const noMoreCases = casePosition >= caseOrder.length - 1;
+  const noAvailableCases = loadedDate === progressDate && !currentCase && !loading && !loadError;
+  const showClosedCard = (finishedToday || noAvailableCases) && (!answered || showClosedCase);
 
   useEffect(() => {
     const syncProgress = () => {
@@ -406,6 +410,7 @@ export default function RealDealGame() {
       setCasePosition(0);
       setSelectedItemId(null);
       setShowPriceHistory(false);
+      setShowClosedCase(false);
       setHistoryPoints([]);
       setHistoryLoading(false);
       setHistoryError(false);
@@ -474,6 +479,15 @@ export default function RealDealGame() {
     if (caseKey > 0) questionRef.current?.focus();
   }, [caseKey]);
 
+  useLayoutEffect(() => {
+    if (!showClosedCase) return;
+    closedHeadingRef.current?.focus({ preventScroll: true });
+    sectionRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center",
+    });
+  }, [showClosedCase]);
+
   const tryAnotherCase = () => {
     if (finishedToday || noMoreCases) return;
     setSelectedItemId(null);
@@ -529,22 +543,22 @@ export default function RealDealGame() {
       : "The price history assessment marks this as a Dodgy Deal.";
 
   return (
-    <section ref={sectionRef} className="real-deal-section" id="try-a-case" aria-labelledby="real-deal-title">
+    <section ref={sectionRef} className={`real-deal-section${showClosedCard ? " real-deal-section--closed" : ""}`} id="try-a-case" aria-labelledby="real-deal-title">
       <div className="real-deal-inner">
-        <header className="real-deal-intro">
+        {!showClosedCard && <header className="real-deal-intro">
           <h2 id="real-deal-title">Which is the real deal?</h2>
           <p>Pick the special you think is a genuine saving. Then check the item’s 90-day price history.</p>
-        </header>
+        </header>}
 
-        <div className="real-deal-game-card">
-          {!finishedToday && !loadError && (loading || loadedDate !== progressDate) ? <CaseSkeleton /> : loadError ? (
+        <div className={`real-deal-game-card${showClosedCard ? " real-deal-game-card--closed" : ""}`}>
+          {showClosedCard ? (
+            <DailyDemoFinish completedCount={completedCount} headingRef={closedHeadingRef} />
+          ) : !loadError && (loading || loadedDate !== progressDate) ? <CaseSkeleton /> : loadError ? (
             <div className="real-deal-empty" role="status">
               <h3>Live specials aren’t available right now.</h3>
               <p>Try again in a moment to play with current supermarket products.</p>
               <button type="button" className="real-deal-button real-deal-button--primary" onClick={() => void loadCases()}>Try again</button>
             </div>
-          ) : finishedToday && !answered ? (
-            <DailyDemoFinish completedCount={completedCount} />
           ) : currentCase ? (
             <div key={`${caseKey}-${answered ? showPriceHistory ? "history" : "result" : "choice"}`} className="real-deal-case-content">
               {!answered ? (
@@ -626,15 +640,15 @@ export default function RealDealGame() {
                     )}
                   </section>
 
-                  {finishedToday || noMoreCases
-                    ? <DailyDemoFinish completedCount={completedCount} inline />
-                    : <div className="real-deal-actions">
-                      <button type="button" className="real-deal-button real-deal-button--primary" onClick={tryAnotherCase}>Play next case</button>
-                    </div>}
+                  <div className="real-deal-actions">
+                    {finishedToday || noMoreCases
+                      ? <button type="button" className="real-deal-button real-deal-button--primary" onClick={() => setShowClosedCase(true)}>Continue</button>
+                      : <button type="button" className="real-deal-button real-deal-button--primary" onClick={tryAnotherCase}>Play next case</button>}
+                  </div>
                 </div>
               ) : null}
             </div>
-          ) : <DailyDemoFinish completedCount={completedCount} />}
+          ) : <CaseSkeleton />}
         </div>
 
         {showPriceHistory && answered && !finishedToday && !noMoreCases && <p className="real-deal-download-prompt">Want to check your own specials? <a href="#how-it-works">Explore</a></p>}
