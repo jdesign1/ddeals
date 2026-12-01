@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { fetchPriceHistory90d, getAssessmentVerdict, type PriceHistoryPoint } from "@dodgey-deals/shared";
-import { reportDailyGameUnavailable } from "@/lib/daily-game-availability";
+import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
@@ -214,24 +214,6 @@ function DealDetectiveQuizContent({
     setStreakLength(streak.streak);
   };
 
-  const saveAnswer = (side: DealDetectiveQuizSide) => {
-    if (!accessToken || isSubmitting) return;
-    setIsSubmitting(true);
-    setSaveError(null);
-    void issueDealDetectiveChallenge(quizCase)
-      .then(({ challenge_token }) => submitDealDetectiveQuiz(quizCase, side, accessToken, challenge_token))
-      .then((result) => {
-        setScoreResult(result);
-        recordStreak(result.correct);
-        onPlayed();
-      })
-      .catch((error: unknown) => {
-        reportDailyGameUnavailable(new URLSearchParams({ leftDealKey: quizCase.left.dealKey, rightDealKey: quizCase.right.dealKey, questionKind: quizCase.questionKind ?? "real" }).toString());
-        setSaveError(error instanceof Error ? error.message : "We couldn't save your score right now.");
-      })
-      .finally(() => setIsSubmitting(false));
-  };
-
   const loadSelectedPriceHistory = (candidate: DealDetectiveQuizCandidate) => {
     const { sourceProductId, sourceStoreId } = candidate.deal;
     if (!sourceProductId || !sourceStoreId) {
@@ -245,19 +227,9 @@ function DealDetectiveQuizContent({
       .catch(() => setSelectedPriceHistory({ loading: false, points: [], error: "history-unavailable" }));
   };
 
-  const chooseSide = (side: DealDetectiveQuizSide) => {
-    if (answered || isSubmitting) return;
+  const revealAnswer = (side: DealDetectiveQuizSide) => {
     const candidate = side === "left" ? quizCase.left : quizCase.right;
     setSelectedSide(side);
-    if (!onboardingMode) {
-      onAnswered();
-      if (accessToken) {
-        saveAnswer(side);
-      } else {
-        onPlayed();
-        recordStreak(side === correctSide);
-      }
-    }
     loadSelectedPriceHistory(candidate);
     if (priceHistoryRevealTimeoutRef.current !== null) {
       window.clearTimeout(priceHistoryRevealTimeoutRef.current);
@@ -266,6 +238,47 @@ function DealDetectiveQuizContent({
       () => setShowPriceHistory(true),
       onboardingMode ? 1_100 : PRICE_HISTORY_REVEAL_DELAY_MS,
     );
+  };
+
+  const saveAnswer = async (side: DealDetectiveQuizSide) => {
+    if (!accessToken || isSubmitting) return;
+    const query = new URLSearchParams({ leftDealKey: quizCase.left.dealKey, rightDealKey: quizCase.right.dealKey, questionKind: quizCase.questionKind ?? "real" }).toString();
+    holdDailyGameAvailability(query);
+    setIsSubmitting(true);
+    setSaveError(null);
+    try {
+      const { challenge_token } = await issueDealDetectiveChallenge(quizCase, accessToken);
+      const result = await submitDealDetectiveQuiz(quizCase, side, accessToken, challenge_token);
+      if (result.already_recorded) {
+        onPlayed();
+        onDone();
+        return;
+      }
+      setScoreResult(result);
+      recordStreak(result.correct);
+      onAnswered();
+      onPlayed();
+      revealAnswer(side);
+    } catch (error) {
+      recheckDailyGameAvailability(query);
+      setSaveError(error instanceof Error ? error.message : "We couldn't save your score right now.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const chooseSide = (side: DealDetectiveQuizSide) => {
+    if (answered || isSubmitting) return;
+    if (!onboardingMode && accessToken) {
+      void saveAnswer(side);
+      return;
+    }
+    if (!onboardingMode) {
+      onAnswered();
+      onPlayed();
+      recordStreak(side === correctSide);
+    }
+    revealAnswer(side);
   };
 
   const renderChoice = (side: DealDetectiveQuizSide) => {
@@ -468,19 +481,9 @@ function DealDetectiveQuizContent({
                     ? "Real Saver — it’s cheaper than its recent prices."
                     : "Dodgy Deal — it’s been cheaper before."
                   : accessToken
-                    ? scoreResult
-                      ? "Answer saved."
-                      : isSubmitting
-                        ? "Saving your detective score…"
-                        : "Your answer is being checked."
+                    ? "Answer saved."
                     : <><LockKeyhole className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Sign in to save your detective score.</>}
               </p>
-              {saveError && <p className="mt-2 dd-type-meta text-alert-700" role="alert">{saveError}</p>}
-              {saveError && accessToken && selectedSide && (
-                <button type="button" onClick={() => saveAnswer(selectedSide)} className="mt-2 dd-type-meta dd-type-meta-strong text-ink-900 underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2">
-                  Try saving again
-                </button>
-              )}
             </motion.div>
           ) : answered && selectedCandidate ? (
             <motion.section
@@ -548,6 +551,11 @@ function DealDetectiveQuizContent({
             </motion.div>
           )}
         </AnimatePresence>
+        {!answered && !onboardingMode && accessToken && (isSubmitting || saveError) && (
+          <p className={`mt-3 text-center dd-type-meta ${saveError ? "text-alert-700" : "text-stone-600"}`} role={saveError ? "alert" : "status"}>
+            {saveError ? `${saveError} Tap a choice to try again.` : "Checking your answer…"}
+          </p>
+        )}
         </div>
 
         {showViewDealsButton ? (
@@ -619,7 +627,7 @@ export default function DealDetectiveQuiz(props: DealDetectiveQuizProps) {
     questionKind: props.quizCase.questionKind ?? "real",
   });
   const expectedSide = props.quizCase.left.kind === (props.quizCase.questionKind ?? "real") ? "left" : "right";
-  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={expectedSide} onClose={props.onDone}>
+  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={expectedSide} accessToken={props.accessToken} onClose={props.onDone}>
     <DealDetectiveQuizContent {...props} />
   </DailyGameFreshnessGate>;
 }

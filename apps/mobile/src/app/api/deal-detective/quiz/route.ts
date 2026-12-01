@@ -195,6 +195,24 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
+    const gameDate = newZealandGameDate();
+    const token = getBearerToken(request);
+    if (token) {
+      const account = await getAuthenticatedAccount(token);
+      if (!account) return jsonError("Sign in again to play today’s game.", 401);
+      if (!account.is_anonymous) {
+        const { data: completions, error } = await requireAccountsAdmin()
+          .from("deal_detective_daily_completions")
+          .select("game_type")
+          .eq("user_id", account.id)
+          .eq("game_date", gameDate)
+          .eq("game_type", gameType)
+          .limit(1);
+        if (error) throw error;
+        if (completions?.length) return jsonError("You’ve played this game today. Come back tomorrow.", 409);
+      }
+    }
+
     const artifact = await getCurrentCatalogue();
     if (artifact.sourceUpdatedAt === null) return jsonError("The current case is not ready yet. Please try again.", 503);
     const pair = gameType === "supermarket-showdown"
@@ -205,7 +223,7 @@ export async function GET(request: Request): Promise<Response> {
     const challenge: QuizChallenge = {
       version: DEAL_DETECTIVE_QUIZ_VERSION,
       gameType,
-      gameDate: newZealandGameDate(),
+      gameDate,
       publicationKey: String(artifact.sourceUpdatedAt),
       leftDealKey: String(leftDealKey),
       rightDealKey: String(rightDealKey),

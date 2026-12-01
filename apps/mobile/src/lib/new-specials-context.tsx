@@ -437,7 +437,8 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     && localDailyGameState.scope === scope
     && localDailyGameState.gameDate === dailyGameDate
     && (isAnonymousSession || !user || (
-      serverDailyGameState.scope === scope
+      Boolean(detectiveAccessToken)
+      && serverDailyGameState.scope === scope
       && serverDailyGameState.gameDate === dailyGameDate
       && serverDailyGameState.ready
     )),
@@ -644,9 +645,10 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     ? new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString()
     : null;
   const availabilityScope = JSON.stringify([scope, dailyGameDate, cataloguePublicationKey]);
+  const gameAccessToken = isAnonymousSession ? null : detectiveAccessToken;
   const detectiveReady = useDailyGameAvailability(detectiveQuery,
-    candidateCase?.left.kind === (candidateCase?.questionKind ?? "real") ? "left" : "right", availabilityScope);
-  const showdownReady = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope);
+    candidateCase?.left.kind === (candidateCase?.questionKind ?? "real") ? "left" : "right", availabilityScope, gameAccessToken);
+  const showdownReady = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope, gameAccessToken);
   const canOpenDetectiveCase = Boolean(
     detectiveReady
     && dailyGameStatusReady

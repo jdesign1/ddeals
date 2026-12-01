@@ -429,6 +429,7 @@ export async function loadDealDetectiveHistory(
 
 export async function issueDealDetectiveChallenge(
   quizCase: DealDetectiveQuizCase,
+  accessToken: string | null = null,
   signal?: AbortSignal,
 ): Promise<DealDetectiveQuizChallenge> {
   const params = new URLSearchParams({
@@ -436,7 +437,11 @@ export async function issueDealDetectiveChallenge(
     rightDealKey: quizCase.right.dealKey,
     questionKind: quizCase.questionKind ?? "real",
   });
-  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, { cache: "no-store", signal });
+  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, {
+    cache: "no-store",
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    signal,
+  });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That case is no longer available.");
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {
@@ -449,6 +454,7 @@ export async function issueDealDetectiveChallenge(
 
 export async function issueSupermarketShowdownChallenge(
   showdownCase: SupermarketShowdownCase,
+  accessToken: string | null = null,
   signal?: AbortSignal,
 ): Promise<DealDetectiveQuizChallenge> {
   const params = new URLSearchParams({
@@ -456,7 +462,11 @@ export async function issueSupermarketShowdownChallenge(
     rightDealKey: showdownCase.rightDealKey,
     gameType: "supermarket-showdown",
   });
-  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, { cache: "no-store", signal });
+  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, {
+    cache: "no-store",
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    signal,
+  });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That supermarket comparison is no longer available.");
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {

@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { LockKeyhole, Pointer } from "lucide-react";
+import { Pointer } from "lucide-react";
 import { fetchPriceHistory90d, getAssessmentVerdict } from "@dodgey-deals/shared";
 import type { DealDetectiveQuizResult, DealDetectiveQuizSide, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
 import { dealDetectiveDealKey, issueSupermarketShowdownChallenge, submitSupermarketShowdown } from "@/lib/deal-detective-quiz";
-import { reportDailyGameUnavailable } from "@/lib/daily-game-availability";
+import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
@@ -117,22 +117,26 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   }, [showdownCase.choices, showdownCase.product.id]);
 
   const saveAnswer = async (dealKey: string) => {
-    if (isSubmitting) return;
-    if (!accessToken) {
-      onPlayed(showdownCase);
-      return;
-    }
+    if (!accessToken || isSubmitting) return;
+    const query = new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString();
+    holdDailyGameAvailability(query);
 
     setIsSubmitting(true);
     setSaveError(null);
     try {
-      const challenge = await issueSupermarketShowdownChallenge(showdownCase);
+      const challenge = await issueSupermarketShowdownChallenge(showdownCase, accessToken);
       const side = dealKey === showdownCase.correctDealKey ? "left" : "right";
       const result = await submitSupermarketShowdown(showdownCase, side, accessToken, challenge.challenge_token);
+      if (result.already_recorded) {
+        onPlayed(showdownCase);
+        onDone();
+        return;
+      }
       setScoreResult(result);
       onPlayed(showdownCase);
+      setSelectedDealKey(dealKey);
     } catch (error) {
-      reportDailyGameUnavailable(new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString());
+      recheckDailyGameAvailability(query);
       setSaveError(error instanceof Error ? error.message : "We couldn’t save your answer right now.");
     } finally {
       setIsSubmitting(false);
@@ -148,8 +152,12 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
       series: [],
       unavailableStoreCount: 0,
     });
-    setSelectedDealKey(dealKey);
-    void saveAnswer(dealKey);
+    if (accessToken) {
+      void saveAnswer(dealKey);
+    } else {
+      onPlayed(showdownCase);
+      setSelectedDealKey(dealKey);
+    }
   };
 
   const renderStoreChoice = (deal: SupermarketShowdownCase["leftDeal"], index: number) => {
@@ -232,19 +240,6 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                 </p>
               )}
             </div>
-            {saveError && accessToken && (
-              <div className="mt-3 text-center" role="alert">
-                <p className="dd-type-meta text-alert-700"><LockKeyhole className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{saveError}</p>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => selectedDealKey && void saveAnswer(selectedDealKey)}
-                  className="mt-2 dd-type-meta dd-type-meta-strong text-ink-900 underline underline-offset-4 disabled:opacity-60"
-                >
-                  {isSubmitting ? "Saving your answer…" : "Try saving again"}
-                </button>
-              </div>
-            )}
           </motion.div>
         ) : (
           <motion.div
@@ -276,10 +271,15 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
               {showdownCase.choices.map(renderStoreChoice)}
             </div>
 
-            {!answered && (
+            {!answered && !isSubmitting && !saveError && (
               <p className="mt-3 inline-flex items-center justify-center gap-1.5 text-center dd-type-secondary dd-type-secondary-strong text-stone-600">
                 <Pointer className="h-4 w-4 shrink-0" aria-hidden="true" />
                 Tap to pick an option
+              </p>
+            )}
+            {!answered && accessToken && (isSubmitting || saveError) && (
+              <p className={`mt-3 text-center dd-type-meta ${saveError ? "text-alert-700" : "text-stone-600"}`} role={saveError ? "alert" : "status"}>
+                {saveError ? `${saveError} Tap a store to try again.` : "Checking your answer…"}
               </p>
             )}
 
@@ -300,11 +300,6 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                     {cheaperStore} is cheaper at {currency(cheaperPrice)}.
                   </p>
                   {accessToken && scoreResult && <p className="mt-2 dd-type-meta text-stone-500">{scoreResult.points_awarded > 0 ? "+1 detective point" : "Your score is up to date."}</p>}
-                  {accessToken && !scoreResult && isSubmitting && <p className="mt-2 dd-type-meta text-stone-500">Saving your answer…</p>}
-                  {accessToken && saveError && <p className="mt-2 dd-type-meta text-alert-700" role="alert"><LockKeyhole className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{saveError}</p>}
-                  {saveError && accessToken && (
-                    <button type="button" onClick={() => void saveAnswer(selectedDealKey!)} className="mt-2 dd-type-meta dd-type-meta-strong text-ink-900 underline underline-offset-4">Try saving again</button>
-                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -327,7 +322,7 @@ export default function SupermarketShowdown(props: SupermarketShowdownProps) {
     rightDealKey: props.showdownCase.rightDealKey,
     gameType: "supermarket-showdown",
   });
-  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={props.showdownCase.correctSide} onClose={props.onDone}>
+  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={props.showdownCase.correctSide} accessToken={props.accessToken} onClose={props.onDone}>
     <SupermarketShowdownContent {...props} />
   </DailyGameFreshnessGate>;
 }
