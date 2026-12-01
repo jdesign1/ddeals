@@ -109,6 +109,14 @@ function NewSpecialsModal({
   }, [onClose, onSelectAllNewDeals, onSelectFilter]);
 
   useEffect(() => {
+    if (!open || !dailyGamesOnly) return;
+    // Start loading both game screens while the shopper is choosing a case.
+    // The dynamic components reuse these module requests on navigation.
+    void import("@/components/DealDetectiveQuiz").catch(() => {});
+    void import("@/components/SupermarketShowdown").catch(() => {});
+  }, [dailyGamesOnly, open]);
+
+  useEffect(() => {
     const syncTimer = window.setTimeout(() => {
       if (!open) {
         setShowQuiz(false);

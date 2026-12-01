@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, rememberVerifiedDailyGameChallenge } from "./daily-game-challenge";
 
 export const DAILY_GAME_UNAVAILABLE_EVENT = "dd-daily-game-unavailable";
 const DAILY_GAME_RECHECK_EVENT = "dd-daily-game-recheck";
-
 export function reportDailyGameUnavailable(query: string) {
+  forgetVerifiedDailyGameChallenge(query);
   window.dispatchEvent(new CustomEvent(DAILY_GAME_UNAVAILABLE_EVENT, { detail: query }));
 }
 
@@ -16,6 +17,7 @@ export function holdDailyGameAvailability(query: string) {
 
 /** A failed save may leave the daily turn unused; ask the server before restoring it. */
 export function recheckDailyGameAvailability(query: string) {
+  forgetVerifiedDailyGameChallenge(query);
   window.dispatchEvent(new CustomEvent(DAILY_GAME_RECHECK_EVENT, { detail: query }));
 }
 
@@ -39,7 +41,17 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
       })
         .then(async (response) => {
           const data = await response.json();
-          if (!request.signal.aborted && response.ok && data.correct_side === expectedSide) setVerifiedKey(key);
+          if (!request.signal.aborted && response.ok && data.correct_side === expectedSide
+            && typeof data.challenge_token === "string" && typeof data.expires_at === "number") {
+            const challenge = {
+              challenge_token: data.challenge_token,
+              expires_at: data.expires_at,
+            };
+            if (isQuizChallengeFresh(challenge)) {
+              rememberVerifiedDailyGameChallenge(query, expectedSide, accessToken, challenge);
+              setVerifiedKey(key);
+            }
+          }
         })
         .catch(() => { /* Keep availability off until a later successful check. */ });
     };

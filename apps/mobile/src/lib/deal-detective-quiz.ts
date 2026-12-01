@@ -1,6 +1,7 @@
 import { groupCategory, normalizeStoreKey, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
 import type { NewSpecialsSummary } from "@/lib/new-specials";
 import { newZealandGameDate } from "@/lib/daily-game-date";
+import type { DealDetectiveQuizChallenge } from "./daily-game-challenge.ts";
 
 export const DEAL_DETECTIVE_QUIZ_VERSION = 1;
 export const DEAL_DETECTIVE_CASE_STORAGE_VERSION = 1;
@@ -75,9 +76,7 @@ export interface DealDetectiveQuizResult {
   detective_rank: string;
 }
 
-export interface DealDetectiveQuizChallenge {
-  challenge_token: string;
-}
+export type { DealDetectiveQuizChallenge } from "./daily-game-challenge.ts";
 
 function scopedCaseStorageKey(scope: string): string {
   return `${DEAL_DETECTIVE_CASE_STORAGE_PREFIX}${encodeURIComponent(scope)}`;
@@ -444,12 +443,12 @@ export async function issueDealDetectiveChallenge(
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That case is no longer available.");
-  if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {
+  if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20 || typeof payload.expires_at !== "number") {
     throw new Error("We couldn't confirm that case. Please try again.");
   }
   const expectedSide = quizCase.left.kind === (quizCase.questionKind ?? "real") ? "left" : "right";
   if (payload.correct_side !== expectedSide) throw new Error("This game has updated. Please reopen it.");
-  return { challenge_token: payload.challenge_token };
+  return { challenge_token: payload.challenge_token, expires_at: payload.expires_at };
 }
 
 export async function issueSupermarketShowdownChallenge(
@@ -469,11 +468,11 @@ export async function issueSupermarketShowdownChallenge(
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
   if (!response.ok) throw new Error(payload?.error ?? "That supermarket comparison is no longer available.");
-  if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20) {
+  if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20 || typeof payload.expires_at !== "number") {
     throw new Error("We couldn’t confirm that comparison. Please try again.");
   }
   if (payload.correct_side !== showdownCase.correctSide) throw new Error("This game has updated. Please reopen it.");
-  return { challenge_token: payload.challenge_token };
+  return { challenge_token: payload.challenge_token, expires_at: payload.expires_at };
 }
 
 export async function submitDealDetectiveQuiz(

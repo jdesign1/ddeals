@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Pointer } from "lucide-react";
 import { fetchPriceHistory90d, getAssessmentVerdict } from "@dodgey-deals/shared";
-import type { DealDetectiveQuizResult, DealDetectiveQuizSide, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
+import type { DealDetectiveQuizChallenge, DealDetectiveQuizResult, DealDetectiveQuizSide, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
 import { dealDetectiveDealKey, issueSupermarketShowdownChallenge, submitSupermarketShowdown } from "@/lib/deal-detective-quiz";
+import { isQuizChallengeFresh, readVerifiedDailyGameChallenge } from "@/lib/daily-game-challenge";
 import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
@@ -19,6 +20,7 @@ interface SupermarketShowdownProps {
   accessToken: string | null;
   onDone: () => void;
   onPlayed: (showdownCase: SupermarketShowdownCase) => void;
+  initialChallenge?: DealDetectiveQuizChallenge;
 }
 
 function currency(price: number): string {
@@ -34,26 +36,24 @@ interface ShowdownPriceHistoryState {
 
 const PRICE_HISTORY_REVEAL_DELAY_MS = 1_700;
 
-function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlayed }: SupermarketShowdownProps) {
+function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlayed, initialChallenge }: SupermarketShowdownProps) {
   const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
+  const [pendingDealKey, setPendingDealKey] = useState<string | null>(null);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
-  const [priceHistoryState, setPriceHistoryState] = useState<ShowdownPriceHistoryState>({
-    loading: false,
-    error: false,
-    series: [],
-    unavailableStoreCount: 0,
+  const [priceHistoryState, setPriceHistoryState] = useState<ShowdownPriceHistoryState>(() => {
+    const available = showdownCase.choices.some((deal) => deal.sourceProductId && deal.sourceStoreId);
+    return { loading: available, error: !available, series: [], unavailableStoreCount: 0 };
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [scoreResult, setScoreResult] = useState<DealDetectiveQuizResult | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const challengeNeedsRefreshRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
   const answered = selectedDealKey !== null;
   const selectedSide: DealDetectiveQuizSide | null = selectedDealKey === showdownCase.correctDealKey ? "left" : answered ? "right" : null;
   const cheaperStore = showdownCase.leftDeal.store;
   const cheaperPrice = showdownCase.leftDeal.price;
   useEffect(() => {
-    if (!answered) return;
-
     let cancelled = false;
     const historyRequests = showdownCase.choices.flatMap((deal) => {
       if (!deal.sourceProductId || !deal.sourceStoreId) return [];
@@ -90,7 +90,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
     });
 
     return () => { cancelled = true; };
-  }, [answered, showdownCase.choices]);
+  }, [showdownCase.choices]);
 
   useEffect(() => {
     if (!answered) return;
@@ -119,12 +119,18 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   const saveAnswer = async (dealKey: string) => {
     if (!accessToken || isSubmitting) return;
     const query = new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString();
+    const reusableChallenge = challengeNeedsRefreshRef.current
+      ? readVerifiedDailyGameChallenge(query, showdownCase.correctSide, accessToken)
+      : initialChallenge;
     holdDailyGameAvailability(query);
 
     setIsSubmitting(true);
+    setPendingDealKey(dealKey);
     setSaveError(null);
     try {
-      const challenge = await issueSupermarketShowdownChallenge(showdownCase, accessToken);
+      const challenge = isQuizChallengeFresh(reusableChallenge)
+        ? reusableChallenge
+        : await issueSupermarketShowdownChallenge(showdownCase, accessToken);
       const side = dealKey === showdownCase.correctDealKey ? "left" : "right";
       const result = await submitSupermarketShowdown(showdownCase, side, accessToken, challenge.challenge_token);
       if (result.already_recorded) {
@@ -136,22 +142,17 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
       onPlayed(showdownCase);
       setSelectedDealKey(dealKey);
     } catch (error) {
+      challengeNeedsRefreshRef.current = true;
       recheckDailyGameAvailability(query);
       setSaveError(error instanceof Error ? error.message : "We couldn’t save your answer right now.");
     } finally {
       setIsSubmitting(false);
+      setPendingDealKey(null);
     }
   };
 
   const chooseStore = (dealKey: string) => {
     if (answered || isSubmitting) return;
-    const availableHistoryCount = showdownCase.choices.filter((deal) => deal.sourceProductId && deal.sourceStoreId).length;
-    setPriceHistoryState({
-      loading: availableHistoryCount > 0,
-      error: availableHistoryCount === 0,
-      series: [],
-      unavailableStoreCount: 0,
-    });
     if (accessToken) {
       void saveAnswer(dealKey);
     } else {
@@ -170,9 +171,9 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
         key={dealKey}
         type="button"
         disabled={answered || isSubmitting}
-        aria-pressed={isSelected}
+        aria-pressed={isSelected || pendingDealKey === dealKey}
         onClick={() => void chooseStore(dealKey)}
-        className={`flex h-full min-h-[9rem] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border p-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 disabled:cursor-default sm:p-3 ${answered && isCorrect ? "border-fair-500 bg-fair-50" : answered && isSelected ? "border-alert-300 bg-alert-50" : "border-stone-200 bg-white hover:bg-stone-50"}`}
+        className={`flex h-full min-h-[9rem] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border p-2 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 disabled:cursor-default sm:p-3 ${pendingDealKey === dealKey ? "border-ink-900 bg-stone-50" : answered && isCorrect ? "border-fair-500 bg-fair-50" : answered && isSelected ? "border-alert-300 bg-alert-50" : "border-stone-200 bg-white hover:bg-stone-50"}`}
       >
         <motion.div
           key={answered ? `revealed-${dealKey}` : `covered-${dealKey}`}
@@ -322,7 +323,7 @@ export default function SupermarketShowdown(props: SupermarketShowdownProps) {
     rightDealKey: props.showdownCase.rightDealKey,
     gameType: "supermarket-showdown",
   });
-  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={props.showdownCase.correctSide} accessToken={props.accessToken} onClose={props.onDone}>
-    <SupermarketShowdownContent {...props} />
+  return <DailyGameFreshnessGate key={JSON.stringify([params.toString(), props.accessToken])} query={params.toString()} expectedSide={props.showdownCase.correctSide} accessToken={props.accessToken} onClose={props.onDone}>
+    {(challenge) => <SupermarketShowdownContent {...props} initialChallenge={challenge} />}
   </DailyGameFreshnessGate>;
 }

@@ -21,9 +21,11 @@ import {
   dealDetectivePairKeyForCase,
   type DealDetectiveQuizCandidate,
   type DealDetectiveQuizCase,
+  type DealDetectiveQuizChallenge,
   type DealDetectiveQuizResult,
   type DealDetectiveQuizSide,
 } from "@/lib/deal-detective-quiz";
+import { isQuizChallengeFresh, readVerifiedDailyGameChallenge } from "@/lib/daily-game-challenge";
 import { recordDealDetectiveStreak } from "@/lib/deal-detective-streak";
 
 interface DealDetectiveQuizProps {
@@ -39,6 +41,7 @@ interface DealDetectiveQuizProps {
   showBackButton?: boolean;
   onboardingMode?: boolean;
   hideTopImage?: boolean;
+  initialChallenge?: DealDetectiveQuizChallenge;
 }
 
 // Give the answer result a little more room to land before the evidence chart
@@ -152,12 +155,14 @@ function DealDetectiveQuizContent({
   showBackButton = true,
   onboardingMode = false,
   hideTopImage = false,
+  initialChallenge,
 }: DealDetectiveQuizProps) {
   const [selectedSide, setSelectedSide] = useState<DealDetectiveQuizSide | null>(null);
   const [scoreResult, setScoreResult] = useState<DealDetectiveQuizResult | null>(null);
   const [currentRank, setCurrentRank] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingSide, setPendingSide] = useState<DealDetectiveQuizSide | null>(null);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
   const [selectedPriceHistory, setSelectedPriceHistory] = useState<SelectedPriceHistory>({ loading: false, points: [], error: null });
   const [streakLength, setStreakLength] = useState(0);
@@ -168,6 +173,8 @@ function DealDetectiveQuizContent({
   const backButtonRef = useRef<HTMLButtonElement>(null);
   const onboardingHeadingRef = useRef<HTMLHeadingElement>(null);
   const priceHistoryRevealTimeoutRef = useRef<number | null>(null);
+  const challengeNeedsRefreshRef = useRef(false);
+  const historyRequestsRef = useRef(new Map<string, Promise<{ points: PriceHistoryPoint[]; error: string | null }>>());
   const questionKind = quizCase.questionKind ?? "real";
   const correctSide: DealDetectiveQuizSide = onboardingMode
     ? (quizCase.left.kind === "real" ? "left" : "right")
@@ -197,6 +204,18 @@ function DealDetectiveQuizContent({
   }, []);
 
   useEffect(() => {
+    for (const candidate of [quizCase.left, quizCase.right]) {
+      const { sourceProductId, sourceStoreId } = candidate.deal;
+      if (!sourceProductId || !sourceStoreId) continue;
+      const key = `${sourceProductId}::${sourceStoreId}`;
+      if (historyRequestsRef.current.has(key)) continue;
+      historyRequestsRef.current.set(key, fetchPriceHistory90d(supabaseConfig, sourceProductId, sourceStoreId)
+        .then((points) => ({ points, error: null }))
+        .catch(() => ({ points: [], error: "history-unavailable" })));
+    }
+  }, [quizCase.left, quizCase.right]);
+
+  useEffect(() => {
     if (!accessToken) return;
     const controller = new AbortController();
     fetchCommunityProfileSummary(accessToken, controller.signal)
@@ -222,15 +241,18 @@ function DealDetectiveQuizContent({
     }
 
     setSelectedPriceHistory({ loading: true, points: [], error: null });
-    void fetchPriceHistory90d(supabaseConfig, sourceProductId, sourceStoreId)
-      .then((points) => setSelectedPriceHistory({ loading: false, points, error: null }))
-      .catch(() => setSelectedPriceHistory({ loading: false, points: [], error: "history-unavailable" }));
+    const key = `${sourceProductId}::${sourceStoreId}`;
+    const request = historyRequestsRef.current.get(key)
+      ?? fetchPriceHistory90d(supabaseConfig, sourceProductId, sourceStoreId)
+        .then((points) => ({ points, error: null }))
+        .catch(() => ({ points: [], error: "history-unavailable" }));
+    void request.then(({ points, error }) => setSelectedPriceHistory({ loading: false, points, error }));
   };
 
-  const revealAnswer = (side: DealDetectiveQuizSide) => {
+  const revealAnswer = (side: DealDetectiveQuizSide, historyStarted = false) => {
     const candidate = side === "left" ? quizCase.left : quizCase.right;
     setSelectedSide(side);
-    loadSelectedPriceHistory(candidate);
+    if (!historyStarted) loadSelectedPriceHistory(candidate);
     if (priceHistoryRevealTimeoutRef.current !== null) {
       window.clearTimeout(priceHistoryRevealTimeoutRef.current);
     }
@@ -243,11 +265,18 @@ function DealDetectiveQuizContent({
   const saveAnswer = async (side: DealDetectiveQuizSide) => {
     if (!accessToken || isSubmitting) return;
     const query = new URLSearchParams({ leftDealKey: quizCase.left.dealKey, rightDealKey: quizCase.right.dealKey, questionKind: quizCase.questionKind ?? "real" }).toString();
+    const reusableChallenge = challengeNeedsRefreshRef.current
+      ? readVerifiedDailyGameChallenge(query, correctSide, accessToken)
+      : initialChallenge;
     holdDailyGameAvailability(query);
     setIsSubmitting(true);
+    setPendingSide(side);
     setSaveError(null);
+    loadSelectedPriceHistory(side === "left" ? quizCase.left : quizCase.right);
     try {
-      const { challenge_token } = await issueDealDetectiveChallenge(quizCase, accessToken);
+      const { challenge_token } = isQuizChallengeFresh(reusableChallenge)
+        ? reusableChallenge
+        : await issueDealDetectiveChallenge(quizCase, accessToken);
       const result = await submitDealDetectiveQuiz(quizCase, side, accessToken, challenge_token);
       if (result.already_recorded) {
         onPlayed();
@@ -258,12 +287,14 @@ function DealDetectiveQuizContent({
       recordStreak(result.correct);
       onAnswered();
       onPlayed();
-      revealAnswer(side);
+      revealAnswer(side, true);
     } catch (error) {
+      challengeNeedsRefreshRef.current = true;
       recheckDailyGameAvailability(query);
       setSaveError(error instanceof Error ? error.message : "We couldn't save your score right now.");
     } finally {
       setIsSubmitting(false);
+      setPendingSide(null);
     }
   };
 
@@ -295,9 +326,9 @@ function DealDetectiveQuizContent({
         key={side}
         type="button"
         disabled={answered || isSubmitting}
-        aria-pressed={isSelected}
+        aria-pressed={isSelected || pendingSide === side}
         onClick={() => chooseSide(side)}
-        className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border text-left transition-[border-color,background-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 disabled:cursor-default ${choiceClass(isSelected, answered, isCorrect, isSelected)}`}
+        className={`flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border text-left transition-[border-color,background-color,opacity,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2 disabled:cursor-default ${pendingSide === side ? "border-ink-900 bg-stone-50" : choiceClass(isSelected, answered, isCorrect, isSelected)}`}
       >
         <div className="relative flex h-32 items-center justify-center bg-stone-50 p-2.5">
           <ProductImage src={candidate.product.image} alt="" width={128} height={128} sizes="128px" className="h-full w-full object-contain" />
@@ -627,7 +658,7 @@ export default function DealDetectiveQuiz(props: DealDetectiveQuizProps) {
     questionKind: props.quizCase.questionKind ?? "real",
   });
   const expectedSide = props.quizCase.left.kind === (props.quizCase.questionKind ?? "real") ? "left" : "right";
-  return <DailyGameFreshnessGate key={params.toString()} query={params.toString()} expectedSide={expectedSide} accessToken={props.accessToken} onClose={props.onDone}>
-    <DealDetectiveQuizContent {...props} />
+  return <DailyGameFreshnessGate key={JSON.stringify([params.toString(), props.accessToken])} query={params.toString()} expectedSide={expectedSide} accessToken={props.accessToken} onClose={props.onDone}>
+    {(challenge) => <DealDetectiveQuizContent {...props} initialChallenge={challenge} />}
   </DailyGameFreshnessGate>;
 }

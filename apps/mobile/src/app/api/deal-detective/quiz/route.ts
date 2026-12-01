@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { buildCatalogueArtifact, normalizeStoreKey, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
+import { buildCatalogueArtifact, fetchCataloguePublicationInfo, normalizeStoreKey, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
 import { getCommunityDetectiveRank } from "@/lib/community-reputation";
 import { getAuthenticatedAccount, requireAccountsAdmin } from "@/lib/accounts-server";
 import { supabaseConfig } from "@/lib/config";
@@ -29,6 +29,7 @@ interface QuizChallenge {
 }
 
 let catalogueCache: { artifact: CatalogueArtifact; expiresAt: number } | null = null;
+let catalogueLoad: Promise<CatalogueArtifact> | null = null;
 
 function getBearerToken(request: Request): string | null {
   const header = request.headers.get("authorization") ?? "";
@@ -133,9 +134,15 @@ function findCurrentDeal(artifact: CatalogueArtifact, dealKey: unknown): { produ
 
 async function getCurrentCatalogue(): Promise<CatalogueArtifact> {
   if (catalogueCache && catalogueCache.expiresAt > Date.now()) return catalogueCache.artifact;
-  const artifact = await buildCatalogueArtifact(supabaseConfig);
-  catalogueCache = { artifact, expiresAt: Date.now() + 60_000 };
-  return artifact;
+  if (!catalogueLoad) {
+    catalogueLoad = buildCatalogueArtifact(supabaseConfig)
+      .then((artifact) => {
+        catalogueCache = { artifact, expiresAt: Date.now() + 60_000 };
+        return artifact;
+      })
+      .finally(() => { catalogueLoad = null; });
+  }
+  return catalogueLoad;
 }
 
 async function getCommunityTipStats(accounts: ReturnType<typeof requireAccountsAdmin>, userId: string) {
@@ -233,7 +240,7 @@ export async function GET(request: Request): Promise<Response> {
         : pair.correctSide,
       expiresAt: Date.now() + CHALLENGE_TTL_MS,
     };
-    return Response.json({ challenge_token: createChallengeToken(challenge), correct_side: challenge.correctSide }, { headers: NO_STORE_HEADERS });
+    return Response.json({ challenge_token: createChallengeToken(challenge), correct_side: challenge.correctSide, expires_at: challenge.expiresAt }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/challenge signing|not configured|catalogue/i.test(message)) return jsonError("The Deal Detective case is unavailable right now. Please try again later.", 503);
@@ -285,25 +292,37 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (challenge.gameDate !== newZealandGameDate()) return jsonError("Today’s game has ended. Come back tomorrow for a fresh round.", 409);
 
-    const artifact = await getCurrentCatalogue();
-    if (artifact.sourceUpdatedAt === null) {
-      return jsonError("This game has updated. Please reopen it.", 409);
-    }
-    const pair = challenge.gameType === "supermarket-showdown"
-      ? validateShowdownPair(artifact, challenge.leftDealKey, challenge.rightDealKey)
-      : validateCurrentPair(artifact, challenge.leftDealKey, challenge.rightDealKey);
-    const expectedCorrectSide = pair && (challenge.gameType === "supermarket-showdown"
-      ? pair.correctSide
-      : (pair as NonNullable<ReturnType<typeof validateCurrentPair>>).left.kind === challenge.questionKind ? "left" : "right");
-    if (!pair || expectedCorrectSide !== challenge.correctSide) {
+    // The signed, short-lived challenge already fixed the validated pair and
+    // answer. A small publication check is enough to reject changed cases;
+    // rebuilding the whole catalogue here made every choice wait for it again.
+    const publication = await fetchCataloguePublicationInfo(supabaseConfig);
+    // A published marker is the normal fast path. Older or temporarily
+    // unavailable markers can still leave a valid catalogue row timestamp,
+    // so retain the previous full-catalogue validation as a fallback.
+    if (publication.sourceUpdatedAt === null) {
+      const artifact = await getCurrentCatalogue();
+      const pair = challenge.gameType === "supermarket-showdown"
+        ? validateShowdownPair(artifact, challenge.leftDealKey, challenge.rightDealKey)
+        : validateCurrentPair(artifact, challenge.leftDealKey, challenge.rightDealKey);
+      const expectedCorrectSide = pair && (challenge.gameType === "supermarket-showdown"
+        ? pair.correctSide
+        : (pair as NonNullable<ReturnType<typeof validateCurrentPair>>).left.kind === challenge.questionKind ? "left" : "right");
+      if (!pair || String(artifact.sourceUpdatedAt) !== challenge.publicationKey || expectedCorrectSide !== challenge.correctSide) {
+        return jsonError("This game has updated. Please reopen it.", 409);
+      }
+    } else if (String(publication.sourceUpdatedAt) !== challenge.publicationKey) {
       return jsonError("This game has updated. Please reopen it.", 409);
     }
     const accounts = requireAccountsAdmin();
+    const communityStatsPromise = getCommunityTipStats(accounts, account.id).catch(() => ({
+      tipsShared: 0,
+      helpfulReceived: 0,
+    }));
     let { data, error } = await accounts.rpc("record_deal_detective_daily_attempt", {
       p_user_id: account.id,
       p_game_date: challenge.gameDate,
       p_game_type: challenge.gameType,
-      p_publication_key: String(artifact.sourceUpdatedAt),
+      p_publication_key: challenge.publicationKey,
       p_quiz_version: DEAL_DETECTIVE_QUIZ_VERSION,
       p_left_deal_key: challenge.leftDealKey,
       p_right_deal_key: challenge.rightDealKey,
@@ -317,7 +336,7 @@ export async function POST(request: Request): Promise<Response> {
     if (error && /PGRST202|42883|record_deal_detective_daily_attempt/i.test(`${error.code ?? ""} ${error.message}`)) {
       ({ data, error } = await accounts.rpc("record_deal_detective_quiz_attempt", {
         p_user_id: account.id,
-        p_publication_key: String(artifact.sourceUpdatedAt),
+        p_publication_key: challenge.publicationKey,
         p_quiz_version: DEAL_DETECTIVE_QUIZ_VERSION,
         p_left_deal_key: challenge.leftDealKey,
         p_right_deal_key: challenge.rightDealKey,
@@ -334,10 +353,7 @@ export async function POST(request: Request): Promise<Response> {
     const quizAttempts = Math.max(0, Number(result.quiz_attempts ?? 0));
     // Scoring has already committed; optional rank enrichment must not make
     // the client treat a saved daily attempt as an unconsumed game.
-    const communityStats = await getCommunityTipStats(accounts, account.id).catch(() => ({
-      tipsShared: 0,
-      helpfulReceived: 0,
-    }));
+    const communityStats = await communityStatsPromise;
     const detectiveRank = getCommunityDetectiveRank(communityStats.tipsShared, communityStats.helpfulReceived, quizCorrect);
 
     return Response.json({
