@@ -335,6 +335,7 @@ export default function BottomNav() {
     && !pathname.startsWith("/deal/")
     && pathname !== "/settings"
     && pathname !== "/subscribe"
+    && pathname !== "/support-dodgy-deal"
     && !CONTACT_ROUTES.includes(pathname);
   const routeVisibilityClass = hasBottomNav ? "" : "bottom-nav-route-hidden";
 

@@ -8,29 +8,51 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "DodgySubscriptions"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getProducts", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getTipProducts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "purchaseTip", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "currentEntitlements", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "finish", returnType: CAPPluginReturnPromise)
     ]
 
     private var updatesTask: Task<Void, Never>?
+    private var tipRecoveryTask: Task<Void, Never>?
     private var unfinishedTransactions: [UInt64: Transaction] = [:]
+    // Keep these IDs aligned with apps/mobile/src/lib/native-apple-tips.ts.
+    private let tipProductIds: Set<String> = [
+        "nz.dodgydeals.support.small",
+        "nz.dodgydeals.support.medium",
+        "nz.dodgydeals.support.large"
+    ]
 
     @objc override public func load() {
         updatesTask = Task { @MainActor [weak self] in
             for await result in Transaction.updates {
                 guard let self else { return }
                 guard case .verified(let transaction) = result else { continue }
+                if self.tipProductIds.contains(transaction.productID) {
+                    await transaction.finish()
+                    continue
+                }
                 self.unfinishedTransactions[transaction.id] = transaction
                 let payload = self.transactionPayload(transaction, jwsRepresentation: result.jwsRepresentation)
                 self.notifyListeners("transactionUpdated", data: ["transaction": payload])
+            }
+        }
+        tipRecoveryTask = Task { @MainActor [weak self] in
+            for await result in Transaction.unfinished {
+                guard let self else { return }
+                guard case .verified(let transaction) = result,
+                      self.tipProductIds.contains(transaction.productID) else { continue }
+                await transaction.finish()
             }
         }
     }
 
     deinit {
         updatesTask?.cancel()
+        tipRecoveryTask?.cancel()
     }
 
     @objc func getProducts(_ call: CAPPluginCall) {
@@ -55,6 +77,27 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["products": response])
             } catch {
                 call.reject("Apple products could not be loaded.", "PRODUCTS_UNAVAILABLE", error)
+            }
+        }
+    }
+
+    @objc func getTipProducts(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            do {
+                let products = try await Product.products(for: Array(self.tipProductIds))
+                let response = products.filter { $0.type == .consumable }.map { product in
+                    [
+                        "id": product.id,
+                        "displayName": product.displayName,
+                        "description": product.description,
+                        "displayPrice": product.displayPrice,
+                        "currencyCode": product.priceFormatStyle.currencyCode,
+                        "type": "consumable"
+                    ]
+                }
+                call.resolve(["products": response])
+            } catch {
+                call.reject("Apple support options could not be loaded.", "PRODUCTS_UNAVAILABLE", error)
             }
         }
     }
@@ -91,6 +134,47 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             } catch {
                 call.reject("Apple could not complete the purchase.", "PURCHASE_FAILED", error)
+            }
+        }
+    }
+
+    @objc func purchaseTip(_ call: CAPPluginCall) {
+        guard let productId = call.getString("productId"), tipProductIds.contains(productId) else {
+            call.reject("That support option is not available.", "INVALID_ARGUMENT")
+            return
+        }
+
+        Task { @MainActor in
+            do {
+                guard let product = try await Product.products(for: [productId]).first,
+                      product.type == .consumable else {
+                    call.reject("That support option is not available.", "PRODUCT_NOT_FOUND")
+                    return
+                }
+                let result = try await product.purchase()
+                switch result {
+                case .success(let verification):
+                    guard case .verified(let transaction) = verification,
+                          transaction.productID == productId else {
+                        call.reject("Apple could not verify this tip.", "TRANSACTION_UNVERIFIED")
+                        return
+                    }
+                    // The tip gives no entitlement. Acknowledging its verified
+                    // purchase completes delivery before StoreKit cleanup.
+                    call.resolve([
+                        "productId": productId,
+                        "transactionId": String(transaction.id)
+                    ])
+                    await transaction.finish()
+                case .userCancelled:
+                    call.reject("The Apple purchase was cancelled.", "USER_CANCELLED")
+                case .pending:
+                    call.reject("The Apple purchase is pending approval.", "PENDING")
+                @unknown default:
+                    call.reject("Apple returned an unknown purchase state.", "UNKNOWN_PURCHASE_STATE")
+                }
+            } catch {
+                call.reject("Apple could not complete this tip.", "PURCHASE_FAILED", error)
             }
         }
     }

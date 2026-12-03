@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Gamepad2, X } from "lucide-react";
+import { Bell, Gamepad2, Heart, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import LoggedOutAccountCard from "@/components/LoggedOutAccountCard";
 import { getAccountDisplayName } from "@/lib/account-display";
@@ -261,6 +261,10 @@ export default function AppDrawer() {
               Dodgy Deal Plus
             </Link>
           )}
+          <Link href="/support-dodgy-deal" onClick={closeDrawer} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
+            <Heart className="h-5 w-5 shrink-0 text-stone-900" aria-hidden="true" />
+            Support Dodgy Deal
+          </Link>
           <Link href="/settings" onClick={navigateToSettings} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
             <span className="material-symbols-outlined text-[24px] leading-none text-stone-900" style={{ fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24" }} aria-hidden="true">
               settings

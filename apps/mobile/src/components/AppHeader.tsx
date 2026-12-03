@@ -18,7 +18,7 @@ import { WATCHLIST_SHARE_EVENT } from "@/lib/watchlist-events";
 import type { DealFilter } from "@/lib/deal-filters";
 import type { NewSpecialsSummary } from "@/lib/new-specials";
 
-const CONTEXT_HEADER_ROUTES = ["/account", "/how-it-works", "/settings", "/privacy", "/terms", "/support", "/report-deal"];
+const CONTEXT_HEADER_ROUTES = ["/account", "/how-it-works", "/settings", "/privacy", "/terms", "/support", "/support-dodgy-deal", "/report-deal"];
 const ROUTE_TITLES: Record<string, string> = {
   "/account": "Manage account",
   "/how-it-works": "How Dodgy Deal works",
@@ -30,6 +30,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/privacy": "Privacy policy",
   "/terms": "Terms of use",
   "/support": "Contact support",
+  "/support-dodgy-deal": "Support Dodgy Deal",
   "/report-deal": "Report an incorrect deal",
 };
 

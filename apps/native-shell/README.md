@@ -47,6 +47,27 @@ to use the Supabase callback and the hosted app's allow-listed URL.
 The iOS deployment target is iOS 15.0 or later to meet App Store Connect's
 current upload requirements.
 
+## One-off support tips
+
+The Support Dodgy Deal page uses three **Consumable** In-App Purchases. Create
+these in App Store Connect under Monetization > In-App Purchases before
+releasing the page. Keep their product IDs exactly as listed here and set
+their NZ storefront prices to the corresponding amounts:
+
+| Product ID | Suggested display name | NZ price |
+| --- | --- | --- |
+| `nz.dodgydeals.support.small` | Small tip | NZ$5 |
+| `nz.dodgydeals.support.medium` | Medium tip | NZ$10 |
+| `nz.dodgydeals.support.large` | Big tip | NZ$20 |
+
+Describe each as an optional, one-off tip that unlocks no app features.
+StoreKit supplies the actual storefront price shown in the app. The tip bridge
+is native code, so the iOS archive must include the updated
+`DodgySubscriptionsPlugin.swift`; a web deployment alone cannot enable it in
+an older installed build. Apple requires the first consumable In-App Purchase
+submission to accompany a new app version. Test each product, cancellation,
+and repeat purchase in StoreKit or TestFlight before release.
+
 ## Remaining release polish
 
 - The iOS launch storyboard shows the static Dodgy Deal logo-and-text lockup

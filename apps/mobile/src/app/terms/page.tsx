@@ -13,7 +13,7 @@ export default function TermsPage() {
   return (
     <main className="flex flex-col gap-4 px-5 py-5 pb-10">
       <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <p className="dd-type-meta text-stone-500">Last updated: 23 November 2026</p>
+        <p className="dd-type-meta text-stone-500">Last updated: 4 December 2026</p>
         <h1 className="mt-2 font-display text-2xl font-extrabold leading-7 text-stone-900">Terms of use</h1>
         <p className="mt-3 text-base leading-7 text-stone-600">
           These Terms of Use explain the rules that apply when you use the Dodgy Deal app and related services. By
@@ -166,6 +166,11 @@ export default function TermsPage() {
           you confirm. If you cancel, access usually continues until the end of the current billing period. Deleting
           your Dodgy Deal account does not cancel the subscription. Apple handles billing and refund requests under its
           applicable terms and policies. Your rights under New Zealand law still apply.
+        </p>
+        <p className="mt-3">
+          You may also choose to give a one-off tip through Apple in the iOS app. Tips are optional, do not renew,
+          and do not unlock Plus or change the app’s deal verdicts. Apple shows the price before confirmation and
+          handles billing and refund requests under its applicable terms and policies.
         </p>
       </TermsSection>
 

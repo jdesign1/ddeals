@@ -13,7 +13,7 @@ export default function PrivacyPage() {
   return (
     <main className="flex flex-col gap-4 px-5 py-5 pb-10">
       <section className="rounded-2xl bg-white p-5 shadow-sm">
-        <p className="dd-type-meta text-stone-500">Last updated: 30 November 2026</p>
+        <p className="dd-type-meta text-stone-500">Last updated: 4 December 2026</p>
         <h1 className="mt-2 font-display text-2xl font-extrabold leading-7 text-stone-900">Your privacy matters</h1>
         <p className="mt-3 text-base leading-7 text-stone-600">
           This policy explains how Dodgy Deal handles personal information under the New Zealand Privacy Act 2020
@@ -72,7 +72,7 @@ export default function PrivacyPage() {
           </li>
         </BulletList>
         <p className="mt-3">
-          Apple handles payment card and billing details for Plus. We do not collect precise location, contacts,
+          Apple handles payment card and billing details for Plus and optional one-off tips. We do not collect precise location, contacts,
           advertising identifiers, or biometric information.
         </p>
       </PolicySection>
