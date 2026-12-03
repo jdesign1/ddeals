@@ -1,5 +1,7 @@
 "use client";
 
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -480,12 +482,16 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   // group of clients after a resume or deploy.
   useEffect(() => {
     let cancelled = false;
+    const nativePlatform = Capacitor.isNativePlatform();
+    let nativeAppActive = true;
+    let nativeAppHandle: { remove: () => Promise<void> } | undefined;
     let revalidation: Promise<void> | null = null;
     let revalidationQueued = false;
     let checkpointTimer: number | null = null;
 
     const revalidate = () => {
-      if (cancelled || !shouldLoadCatalogue || document.visibilityState !== "visible") return;
+      if (cancelled || !shouldLoadCatalogue
+        || (document.visibilityState !== "visible" && (!nativePlatform || !nativeAppActive))) return;
       if (revalidation) {
         revalidationQueued = true;
         return;
@@ -544,11 +550,24 @@ export function SearchProvider({ children }: { children: ReactNode }) {
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pageshow", handlePageShow);
+    if (catalogueLoadSucceededRef.current && !catalogueLoadInFlightRef.current) scheduleRevalidate();
+    if (nativePlatform) {
+      // WKWebView can keep the document alive across iOS app opens without a
+      // browser visibility event. Use the native foreground signal as well.
+      void App.addListener("appStateChange", ({ isActive }) => {
+        nativeAppActive = isActive;
+        if (isActive) scheduleRevalidate();
+      }).then((handle) => {
+        if (cancelled) void handle.remove();
+        else nativeAppHandle = handle;
+      });
+    }
     return () => {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pageshow", handlePageShow);
       if (checkpointTimer !== null) window.clearTimeout(checkpointTimer);
+      void nativeAppHandle?.remove();
     };
   }, [setCataloguePublication, shouldLoadCatalogue]);
 

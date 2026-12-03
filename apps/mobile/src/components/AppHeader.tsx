@@ -105,6 +105,9 @@ export default function AppHeader({
   const shouldPresentNewSpecialsPreview = isLaunchSplashFinished
     && previewOpenRequested
     && !popupSuppressedUntilHomeExit;
+  const newSpecialsModalVisible = isNewSpecialsModalOpen
+    && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || newSpecialsModalPreview || pathname === "/")
+    && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || !popupSuppressedUntilHomeExit);
   useEffect(() => {
     const shouldPresentAutomatically = shouldPresentNewSpecialsModal && (openRequested || popupEligible);
     if (!shouldPresentAutomatically && !shouldPresentDetectiveCaseModal && !shouldPresentDailyGamesModal && !shouldPresentNewSpecialsPreview) return;
@@ -129,8 +132,8 @@ export default function AppHeader({
   }, [consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, dailyGamesOpenRequested, availableDetectiveCase, digest, openRequested, popupEligible, previewOpenRequested, previewSummary, shouldPresentDailyGamesModal, shouldPresentDetectiveCaseModal, shouldPresentNewSpecialsModal, shouldPresentNewSpecialsPreview]);
 
   useEffect(() => {
-    if (isNewSpecialsModalOpen && newSpecialsModalSummary && !newSpecialsModalPreview) markPopupShown();
-  }, [isNewSpecialsModalOpen, markPopupShown, newSpecialsModalPreview, newSpecialsModalSummary]);
+    if (newSpecialsModalVisible && newSpecialsModalSummary && !newSpecialsModalPreview) markPopupShown();
+  }, [markPopupShown, newSpecialsModalPreview, newSpecialsModalSummary, newSpecialsModalVisible]);
 
   const [lastPathname, setLastPathname] = useState(pathname);
   if (pathname !== lastPathname) {
@@ -253,9 +256,7 @@ export default function AppHeader({
 
       {(newSpecialsModalSummary || (isNewSpecialsModalOpen && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || newSpecialsModalPreview))) && (
         <NewSpecialsModal
-          open={isNewSpecialsModalOpen
-            && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || newSpecialsModalPreview || pathname === "/")
-            && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || !popupSuppressedUntilHomeExit)}
+          open={newSpecialsModalVisible}
           summary={newSpecialsModalSummary}
           onClose={handleNewSpecialsClose}
           onSelectFilter={handleSelectNewSpecialsFilter}

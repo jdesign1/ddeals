@@ -113,6 +113,20 @@ export function isNewSpecialsPendingActive(pending: NewSpecialsPending, now = Da
   return pending.summary.total > 0 && pending.expiresAt > now;
 }
 
+/** Retire an old unread batch without treating specials published since that
+ * batch as already seen. Its full snapshot is the last safe comparison point. */
+export function reconcileExpiredNewSpecialsPending(
+  products: ProductCard[],
+  expiredPending: NewSpecialsPending,
+  now = Date.now(),
+): { baseline: NewSpecialsSnapshot; pending: NewSpecialsPending | null } {
+  const currentSnapshot = createNewSpecialsSnapshot(products);
+  const freshSummary = summarizeNewSpecials(products, expiredPending.snapshot);
+  return freshSummary.total > 0
+    ? { baseline: expiredPending.snapshot, pending: createNewSpecialsPending(freshSummary, currentSnapshot, now) }
+    : { baseline: currentSnapshot, pending: null };
+}
+
 /** Legacy v3 compatibility helper; new popup eligibility uses separate presentation state. */
 export function isNewSpecialsPopupPresented(
   pending: Pick<NewSpecialsPending, "batchId" | "popupPresented"> | null,

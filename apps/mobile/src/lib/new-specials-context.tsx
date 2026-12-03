@@ -1,5 +1,7 @@
 "use client";
 
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useAuthStatus } from "./auth-context";
@@ -47,6 +49,7 @@ import {
   readNewSpecialsPending,
   readNewSpecialsPopupState,
   readNewSpecialsSnapshot,
+  reconcileExpiredNewSpecialsPending,
   removeReviewedNewSpecials,
   summarizeNewSpecials,
   writeNewSpecialsPending,
@@ -230,6 +233,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const [popupShownSessionScope, setPopupShownSessionScope] = useState<string | null>(null);
   const [didYouKnowLaunchSeed, setDidYouKnowLaunchSeed] = useState<number | null>(null);
   const suppressionReachedHomeRef = useRef(false);
+  const suppressionSawSignedOutScopeRef = useRef(false);
 
   useEffect(() => {
     const refreshGameDate = () => setDailyGameDate(newZealandGameDate());
@@ -370,10 +374,48 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const suppressPopup = () => {
       suppressionReachedHomeRef.current = false;
+      suppressionSawSignedOutScopeRef.current = false;
       setPopupSuppressedUntilHomeExit(true);
     };
     window.addEventListener(NEW_SPECIALS_POPUP_SUPPRESS_EVENT, suppressPopup);
     return () => window.removeEventListener(NEW_SPECIALS_POPUP_SUPPRESS_EVENT, suppressPopup);
+  }, []);
+
+  useEffect(() => {
+    let leftApp = false;
+    const resetVisitOnReturn = () => {
+      if (document.visibilityState === "hidden") leftApp = true;
+      else if (leftApp) {
+        leftApp = false;
+        // An iOS WebView can survive many app opens. A popup from an earlier
+        // visit must not suppress the Home summary for the rest of its life.
+        setPopupShownSessionScope(null);
+      }
+    };
+    document.addEventListener("visibilitychange", resetVisitOnReturn);
+    return () => document.removeEventListener("visibilitychange", resetVisitOnReturn);
+  }, []);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    let leftApp = false;
+    let handle: { remove: () => Promise<void> } | undefined;
+    void App.addListener("appStateChange", ({ isActive }) => {
+      if (!isActive) leftApp = true;
+      else if (leftApp) {
+        leftApp = false;
+        setPopupShownSessionScope(null);
+        setPopupSuppressedUntilHomeExit(false);
+      }
+    }).then((listener) => {
+      if (cancelled) void listener.remove();
+      else handle = listener;
+    });
+    return () => {
+      cancelled = true;
+      void handle?.remove();
+    };
   }, []);
 
   useEffect(() => {
@@ -387,6 +429,28 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       setPopupSuppressedUntilHomeExit(false);
     }
   }, [pathname, popupSuppressedUntilHomeExit]);
+
+  useEffect(() => {
+    if (!popupSuppressedUntilHomeExit || !scope) return;
+    if (scope === "device") suppressionSawSignedOutScopeRef.current = true;
+    else if (suppressionSawSignedOutScopeRef.current) {
+      // A new sign-in on Home is a new account context, not the logout
+      // transition that requested suppression.
+      suppressionSawSignedOutScopeRef.current = false;
+      setPopupSuppressedUntilHomeExit(false);
+    }
+  }, [popupSuppressedUntilHomeExit, scope]);
+
+  useEffect(() => {
+    if (!popupSuppressedUntilHomeExit) return;
+    let wasBackgrounded = false;
+    const releaseOnNextForeground = () => {
+      if (document.visibilityState === "hidden") wasBackgrounded = true;
+      else if (wasBackgrounded) setPopupSuppressedUntilHomeExit(false);
+    };
+    document.addEventListener("visibilitychange", releaseOnNextForeground);
+    return () => document.removeEventListener("visibilitychange", releaseOnNextForeground);
+  }, [popupSuppressedUntilHomeExit]);
 
   const previousSnapshot = storageReady ? stored.snapshot : null;
   const pending = storageReady ? stored.pending : null;
@@ -487,15 +551,17 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     // rescan every product just to discover that no new batch exists.
     const currentSnapshot = createNewSpecialsSnapshot(products);
 
-    // A stale unread batch should not be resurrected by the same catalogue
-    // snapshot. Advance the baseline and wait for a genuinely newer
-    // publication before showing another badge or popup.
+    // The old unread batch has expired, but its full snapshot is still the
+    // last point from which genuinely new specials can be identified.
     if (pending && !isNewSpecialsPendingActive(pending)) {
-      const wroteSnapshot = writeNewSpecialsSnapshot(currentSnapshot, scope);
-      const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
-      if (wroteSnapshot && clearedPending) {
+      const next = reconcileExpiredNewSpecialsPending(products, pending);
+      const wroteSnapshot = writeNewSpecialsSnapshot(next.baseline, scope);
+      const wrotePending = wroteSnapshot && (next.pending
+        ? writeNewSpecialsPending(next.pending, scope)
+        : clearNewSpecialsPending(scope));
+      if (wroteSnapshot && wrotePending) {
         setLastProcessedPublicationKey(cataloguePublicationKey);
-        setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null, popupState: persistedPopupState }));
+        setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending, popupState: persistedPopupState }));
       }
       return;
     }
@@ -525,12 +591,13 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Keep the last shown (or first detected) snapshot as the expiry cutoff.
+    // Advancing it on every publication would erase changes the user missed.
     const nextPending = pending
-      ? { ...pending, summary: detectedSummary, snapshot: currentSnapshot }
+      ? { ...pending, summary: detectedSummary }
       : createNewSpecialsPending(detectedSummary, currentSnapshot);
     const pendingUnchanged = pending
-      && getNewSpecialsSummaryFingerprint(pending.summary) === getNewSpecialsSummaryFingerprint(detectedSummary)
-      && snapshotFingerprint(pending.snapshot) === snapshotFingerprint(currentSnapshot);
+      && getNewSpecialsSummaryFingerprint(pending.summary) === getNewSpecialsSummaryFingerprint(detectedSummary);
     if (pendingUnchanged) {
       setLastProcessedPublicationKey(cataloguePublicationKey);
       return;
@@ -609,10 +676,12 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     const expiryTimer = window.setTimeout(() => {
       const latestPending = readNewSpecialsPending(scope);
       if (!latestPending || latestPending.batchId !== pending.batchId || isNewSpecialsPendingActive(latestPending)) return;
-      const currentSnapshot = createNewSpecialsSnapshot(latestProductsRef.current);
-      const wroteSnapshot = writeNewSpecialsSnapshot(currentSnapshot, scope);
-      const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
-      if (wroteSnapshot && clearedPending) setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null, popupState: persistedPopupState }));
+      const next = reconcileExpiredNewSpecialsPending(latestProductsRef.current, latestPending);
+      const wroteSnapshot = writeNewSpecialsSnapshot(next.baseline, scope);
+      const wrotePending = wroteSnapshot && (next.pending
+        ? writeNewSpecialsPending(next.pending, scope)
+        : clearNewSpecialsPending(scope));
+      if (wroteSnapshot && wrotePending) setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending, popupState: persistedPopupState }));
     }, Math.max(0, pending.expiresAt - Date.now()));
     return () => window.clearTimeout(expiryTimer);
   }, [pending, persistedPopupState, scope, storageReady]);
@@ -774,8 +843,19 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
 
   const markPopupShown = useCallback(() => {
     if (!scope || !storageReady || !activePending) return;
+    if (
+      popupShownSessionScope === scope
+      && popupState?.lastShownPublicationKey === cataloguePublicationKey
+      && popupState.lastShownFingerprint === getNewSpecialsSummaryFingerprint(activePending.summary)
+    ) return;
     setPopupShownSessionScope(scope);
-    const nextPending = { ...activePending, popupPresented: true };
+    // Once these specials have been shown, only changes after this catalogue
+    // snapshot should survive the unread batch's expiry.
+    const nextPending = {
+      ...activePending,
+      popupPresented: true,
+      snapshot: createNewSpecialsSnapshot(products),
+    };
     const nextPopupState = createNewSpecialsPopupState(activePending.summary, cataloguePublicationKey);
     const wrotePending = writeNewSpecialsPending(nextPending, scope);
     const wrotePopupState = writeNewSpecialsPopupState(nextPopupState, scope);
@@ -791,7 +871,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       popupState: wrotePopupState ? nextPopupState : persistedPopupState,
     }));
     setOpenRequested(false);
-  }, [activePending, cataloguePublicationKey, persistedPopupState, previousSnapshot, scope, storageReady]);
+  }, [activePending, cataloguePublicationKey, persistedPopupState, popupShownSessionScope, popupState, previousSnapshot, products, scope, storageReady]);
 
   const markReviewed = useCallback((dealKeys?: string[], filter: DealFilter = "all") => {
     if (!scope || !storageReady || !activePending) return;
@@ -799,7 +879,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     if (reviewedKeys.length === 0) return;
     const remainingSummary = removeReviewedNewSpecials(activePending.summary, reviewedKeys);
     if (!remainingSummary) {
-      const snapshotToKeep = activePending.snapshot ?? createNewSpecialsSnapshot(products);
+      const snapshotToKeep = createNewSpecialsSnapshot(products);
       const wroteSnapshot = writeNewSpecialsSnapshot(snapshotToKeep, scope);
       const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
       if (wroteSnapshot && clearedPending) {
@@ -809,8 +889,14 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const nextBaseline = baselineAfterReview(previousSnapshot, activePending.snapshot, reviewedKeys);
-    const nextPending = { ...activePending, summary: remainingSummary, popupPresented: true };
+    const currentSnapshot = createNewSpecialsSnapshot(products);
+    const nextBaseline = baselineAfterReview(previousSnapshot, currentSnapshot, reviewedKeys);
+    const nextPending = {
+      ...activePending,
+      summary: remainingSummary,
+      popupPresented: true,
+      snapshot: baselineAfterReview(activePending.snapshot, currentSnapshot, reviewedKeys),
+    };
     const nextPopupState: NewSpecialsPopupState = popupState
       ? { ...popupState, lastShownFingerprint: getNewSpecialsSummaryFingerprint(remainingSummary) }
       : {

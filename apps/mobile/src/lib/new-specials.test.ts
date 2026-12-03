@@ -12,6 +12,7 @@ import {
   isNewSpecialsPendingActive,
   isNewSpecialsPopupPresented,
   readNewSpecialsPopupState,
+  reconcileExpiredNewSpecialsPending,
   removeReviewedNewSpecials,
   summarizeNewSpecials,
 } from "./new-specials.ts";
@@ -85,6 +86,33 @@ test("a new special and a lower price are surfaced with exact product-store keys
   ]);
   assert.deepEqual(summary.realDealKeys, [getNewSpecialDealKey("p1", "woolworths")]);
   assert.deepEqual(summary.dodgyDealKeys, [getNewSpecialDealKey("p2", "newworld")]);
+});
+
+test("an expired unread batch keeps only changes since its last full snapshot", () => {
+  const now = Date.parse("2026-12-04T00:00:00.000Z");
+  const firstBatchProducts = [product("old", [deal()])];
+  const pending = createNewSpecialsPending(
+    summarizeNewSpecials(firstBatchProducts, createNewSpecialsSnapshot([])),
+    createNewSpecialsSnapshot(firstBatchProducts),
+    now - 3 * 24 * 60 * 60_000,
+  );
+  const currentProducts = [
+    ...firstBatchProducts,
+    product("new", [deal({ saleStartedAt: "2026-12-03T00:00:00.000Z" })]),
+  ];
+
+  const next = reconcileExpiredNewSpecialsPending(currentProducts, pending, now);
+  assert.equal(next.pending?.summary.total, 1);
+  assert.deepEqual(next.pending?.summary.allDealKeys, [getNewSpecialDealKey("new", "woolworths")]);
+  assert.equal(next.pending?.detectedAt, now);
+  assert.deepEqual(next.baseline, pending.snapshot);
+
+  const noChanges = reconcileExpiredNewSpecialsPending(firstBatchProducts, pending, now);
+  assert.equal(noChanges.pending, null);
+  assert.deepEqual(noChanges.baseline, createNewSpecialsSnapshot(firstBatchProducts));
+
+  const alreadyPresented = { ...pending, snapshot: createNewSpecialsSnapshot(currentProducts) };
+  assert.equal(reconcileExpiredNewSpecialsPending(currentProducts, alreadyPresented, now).pending, null);
 });
 
 test("a price increase does not create a new-specials update", () => {
