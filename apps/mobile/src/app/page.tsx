@@ -1339,6 +1339,24 @@ export default function HomePage() {
               onDismiss={dismissHomeVisitSummary}
             />
           )}
+          {dealFilter === "all" && canOpenDailyGames && (
+            <section
+              className="flex flex-col gap-3 bg-stone-50 px-5 py-4"
+              aria-labelledby="home-detective-test-title"
+            >
+              <h2 id="home-detective-test-title" className="dd-type-section text-stone-900">
+                Detective test
+              </h2>
+              <DealDetectiveEntryCard
+                onClick={requestDailyGamesOpen}
+                title="Today’s games"
+                description="Your daily deal-spotting games"
+                buttonLabel="Play"
+                hideIcon
+                notificationLabel="New daily game available"
+              />
+            </section>
+          )}
           {/* Tab track background changed from `bg-stone-100` (grey) to
               `bg-white` (2026-08-14, Jay: "make the non active state for
               tabs white, not grey") -- this track has no background of its
@@ -1520,24 +1538,6 @@ export default function HomePage() {
                 dodgyDeals={dealVerdictSummary.dodgyDeals}
                 onOpenFilter={handleDealVerdictSelect}
               />
-              {canOpenDailyGames && (
-                <section
-                  className="flex flex-col gap-3 bg-stone-50 px-5 py-4"
-                  aria-labelledby="home-detective-test-title"
-                >
-                  <h2 id="home-detective-test-title" className="dd-type-section text-stone-900">
-                    Detective test
-                  </h2>
-                  <DealDetectiveEntryCard
-                    onClick={requestDailyGamesOpen}
-                    title="Today’s games"
-                    description="Your daily deal-spotting games"
-                    buttonLabel="Play"
-                    hideIcon
-                    notificationLabel="New daily game available"
-                  />
-                </section>
-              )}
               <div className="px-5 pb-2 pt-4">
                 <button
                   type="button"

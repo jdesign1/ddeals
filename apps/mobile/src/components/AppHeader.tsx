@@ -61,6 +61,7 @@ export default function AppHeader({
     dailyGamesOpenRequested,
     canOpenDetectiveCase,
     canOpenSupermarketShowdown,
+    canOpenDailyGames,
     showdownCase,
     previewSummary,
     previewOpenRequested,
@@ -91,6 +92,14 @@ export default function AppHeader({
   }, []);
 
   useEffect(() => subscribeToCheckDealsHeaderVisibility(setIsHiddenOnCheckDeals), []);
+
+  useEffect(() => {
+    if (!canOpenDailyGames) return;
+    // Warm the two game screens as soon as today's entry becomes available,
+    // so selecting a game does not have to wait for its JavaScript chunk.
+    void import("@/components/DealDetectiveQuiz").catch(() => {});
+    void import("@/components/SupermarketShowdown").catch(() => {});
+  }, [canOpenDailyGames]);
 
   const shouldPresentNewSpecialsModal = isLaunchSplashFinished
     && !loadingProducts

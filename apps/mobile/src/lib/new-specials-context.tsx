@@ -513,19 +513,31 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     );
   }, [activePending, detectedSummary, playedPairKeys, products, profile?.preferred_categories, shouldBuildCurrentQuizCase]);
   const currentQuizCase = useMemo(
-    () => (shouldBuildCurrentQuizCase && storageReady && playedPairHistoryReady && products.length > 0 ? buildCurrentQuizCase() : null),
-    [buildCurrentQuizCase, playedPairHistoryReady, products.length, shouldBuildCurrentQuizCase, storageReady],
+    // Use the locally cached pair history immediately, then rebuild when the
+    // account history arrives. This lets challenge validation run in parallel
+    // with the history request; new, on-demand cases remain gated until the
+    // full history is ready below.
+    () => (shouldBuildCurrentQuizCase && storageReady && products.length > 0 ? buildCurrentQuizCase() : null),
+    [buildCurrentQuizCase, products.length, shouldBuildCurrentQuizCase, storageReady],
   );
-  const dailyGameStatusReady = Boolean(
+  const localDailyGameStateReady = Boolean(
     storageReady
     && localDailyGameState.scope === scope
     && localDailyGameState.gameDate === dailyGameDate
-    && (isAnonymousSession || !user || (
-      Boolean(detectiveAccessToken)
+  );
+  const dailyGameValidationReady = Boolean(
+    localDailyGameStateReady
+    && (!user || isAnonymousSession || detectiveAccessToken)
+  );
+  const accountGameHistoryReady = Boolean(
+    !user
+    || isAnonymousSession
+    || (
+      detectiveAccessToken
       && serverDailyGameState.scope === scope
       && serverDailyGameState.gameDate === dailyGameDate
       && serverDailyGameState.ready
-    )),
+    )
   );
   const completedDailyGameTypes = useMemo(() => new Set([
     ...(localDailyGameState.scope === scope && localDailyGameState.gameDate === dailyGameDate ? localDailyGameState.gameTypes : []),
@@ -534,13 +546,12 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const showdownCase = useMemo(() => {
     if (
       !storageReady
-      || !playedPairHistoryReady
-      || !dailyGameStatusReady
+      || !localDailyGameStateReady
       || completedDailyGameTypes.has("supermarket-showdown")
       || products.length === 0
     ) return null;
     return buildSupermarketShowdownCase(products, dailyShowdownRotationIndex(dailyGameDate, scope ?? "device"), playedPairKeys);
-  }, [completedDailyGameTypes, dailyGameDate, dailyGameStatusReady, playedPairHistoryReady, playedPairKeys, products, scope, storageReady]);
+  }, [completedDailyGameTypes, dailyGameDate, localDailyGameStateReady, playedPairKeys, products, scope, storageReady]);
 
   useEffect(() => {
     if (!scope || !storageReady || loadingProducts || products.length === 0 || !cataloguePublicationKey || !cataloguePublicationComplete) return;
@@ -726,12 +737,20 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   // A valid case can be recovered from the current catalogue even when an
   // earlier render missed the localStorage write. Do not recreate a case that
   // this account has already answered for the current publication.
-  const canCreateDetectiveCaseOnDemand = Boolean(currentQuizCase && playedPairHistoryReady && storageReady);
-  const candidateCase = detectiveCase ?? currentQuizCase;
-  const detectiveQuery = dailyGameStatusReady && !completedDailyGameTypes.has("deal-detective") && candidateCase
+  const canCreateDetectiveCaseOnDemand = Boolean(currentQuizCase && storageReady && accountGameHistoryReady && playedPairHistoryReady);
+  const detectiveCasePlayedForCurrentPublication = Boolean(
+    detectiveCase
+    && cataloguePublicationKey
+    && detectiveCasePlayedPublicationKey === cataloguePublicationKey
+  );
+  const candidateCase = detectiveCasePlayedForCurrentPublication ? currentQuizCase : detectiveCase ?? currentQuizCase;
+  // Start verifying as soon as local state and a candidate are ready. The
+  // challenge endpoint checks today's server completion itself, so waiting
+  // for the full pair-history response here would serialize two network trips.
+  const detectiveQuery = dailyGameValidationReady && !completedDailyGameTypes.has("deal-detective") && candidateCase
     ? new URLSearchParams({ leftDealKey: candidateCase.left.dealKey, rightDealKey: candidateCase.right.dealKey, questionKind: candidateCase.questionKind ?? "real" }).toString()
     : null;
-  const showdownQuery = dailyGameStatusReady && !completedDailyGameTypes.has("supermarket-showdown") && showdownCase
+  const showdownQuery = dailyGameValidationReady && !completedDailyGameTypes.has("supermarket-showdown") && showdownCase
     ? new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString()
     : null;
   const availabilityScope = JSON.stringify([scope, dailyGameDate, cataloguePublicationKey]);
@@ -741,13 +760,16 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const showdownReady = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope, gameAccessToken);
   const canOpenDetectiveCase = Boolean(
     detectiveReady
-    && dailyGameStatusReady
+    && dailyGameValidationReady
+    && !detectiveCasePlayedForCurrentPublication
     && !completedDailyGameTypes.has("deal-detective")
     && (detectiveCase || canCreateDetectiveCaseOnDemand),
   );
   const canOpenSupermarketShowdown = Boolean(
     showdownReady
-    && dailyGameStatusReady
+    && dailyGameValidationReady
+    && accountGameHistoryReady
+    && playedPairHistoryReady
     && !completedDailyGameTypes.has("supermarket-showdown")
     && showdownCase,
   );
