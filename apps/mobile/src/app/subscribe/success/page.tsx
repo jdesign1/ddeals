@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import ButtonSpinner from "@/components/ButtonSpinner";
 import { usePageHeader } from "@/lib/header-context";
 import { useSubscriptions } from "@/lib/subscription-context";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 
 export default function SubscriptionSuccessPage() {
   const router = useRouter();
@@ -24,7 +25,14 @@ export default function SubscriptionSuccessPage() {
   }, []);
 
   useEffect(() => {
+    if (!IOS_SUBSCRIPTIONS_ENABLED) router.replace("/");
+  }, [router]);
+
+  useEffect(() => {
     let cancelled = false;
+    if (!IOS_SUBSCRIPTIONS_ENABLED) return () => {
+      cancelled = true;
+    };
     // Purchase/restore moves here before the entitlement read has caught up.
     // Keep the success route visible during that handoff instead of sending
     // the user back to the subscription page (or the Settings page behind it).
@@ -41,6 +49,8 @@ export default function SubscriptionSuccessPage() {
       cancelled = true;
     };
   }, [error, isPremium, loading, refresh, router, verificationPending]);
+
+  if (!IOS_SUBSCRIPTIONS_ENABLED) return null;
 
   if (loading || !isPremium) {
     return (

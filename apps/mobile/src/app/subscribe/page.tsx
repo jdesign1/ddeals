@@ -30,6 +30,7 @@ import {
   getSubscriptionStatusLabel,
 } from "@/lib/subscription-display";
 import { isSubscriptionAccountRecoveryError } from "@/lib/subscription-errors";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 
 const APPLE_SUBSCRIPTIONS_URL = "https://apps.apple.com/account/subscriptions";
 
@@ -80,10 +81,16 @@ export default function SubscribePage() {
   // immediate when StoreKit returns, rather than leaving the previous page
   // visible while Next loads the success screen.
   useEffect(() => {
+    if (!IOS_SUBSCRIPTIONS_ENABLED) {
+      router.replace("/");
+      return;
+    }
     router.prefetch("/subscribe/success");
   }, [router]);
 
   usePageHeader("Dodgy Deal Plus", () => router.back());
+
+  if (!IOS_SUBSCRIPTIONS_ENABLED) return null;
 
   if (authLoading) {
     return <main className="flex min-h-full items-center justify-center px-5 py-10" aria-busy="true" />;

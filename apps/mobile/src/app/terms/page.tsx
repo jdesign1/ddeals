@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { usePageHeader } from "@/lib/header-context";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 
 /** Public-facing terms of use for the Dodgy Deal app and related services. */
 export default function TermsPage() {
@@ -156,9 +157,9 @@ export default function TermsPage() {
 
       <TermsSection title="8. Fees and purchases">
         <p>
-          Dodgy Deal Plus is an optional auto-renewing subscription available through Apple in the iOS app. The plan,
-          price, billing period, and any introductory offer are shown before you confirm a purchase. Apple processes
-          the payment; Dodgy Deal does not process purchases for retailer products.
+          {IOS_SUBSCRIPTIONS_ENABLED
+            ? "Dodgy Deal Plus is an optional auto-renewing subscription available through Apple in the iOS app. The plan, price, billing period, and any introductory offer are shown before you confirm a purchase."
+            : "New Dodgy Deal Plus subscriptions are currently unavailable in the iOS app. Existing Apple subscriptions remain subject to the renewal, cancellation, and refund terms below."} Apple processes the payment; Dodgy Deal does not process purchases for retailer products.
         </p>
         <p className="mt-3">
           Apple renews the plan you choose automatically unless you cancel it in your Apple Account subscription

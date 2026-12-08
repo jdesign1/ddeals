@@ -8,6 +8,7 @@ import {
   type EntitlementStatus,
 } from "@dodgey-deals/shared";
 import { accountsConfig } from "@/lib/accounts-config";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 import {
   getAuthenticatedAccountId,
   requireAccountsAdmin,
@@ -94,21 +95,22 @@ export async function GET(request: Request) {
       .eq("entitlement_key", "premium_access");
     if (entitlementResult.error) throw new Error(`Could not read subscription entitlements: ${entitlementResult.error.message}`);
 
-    const isPremium = ((entitlementResult.data ?? []) as EntitlementRow[]).some((row) => isEntitlementUsable(row));
-    const limit = isPremium
+    const hasAppleSubscription = ((entitlementResult.data ?? []) as EntitlementRow[]).some((row) => isEntitlementUsable(row));
+    const hasFullAccess = hasAppleSubscription || !IOS_SUBSCRIPTIONS_ENABLED;
+    const limit = hasFullAccess
       ? PREMIUM_CHECK_HISTORY_LIMIT
       : scope === "stats"
         ? FREE_DEAL_STATS_CHECK_LIMIT
         : FREE_CHECK_HISTORY_LIMIT;
 
-    // Free users always receive the recent slice. Premium users may use the
-    // month filter because their extended history is allowed to go back.
-    const startAt = isPremium && validIso(url.searchParams.get("startAt")) ? url.searchParams.get("startAt") : null;
-    const endAt = isPremium && validIso(url.searchParams.get("endAt")) ? url.searchParams.get("endAt") : null;
+    // Accounts with full history access may use the month filter. In the
+    // temporary no-subscription mode, all signed-in users have that access.
+    const startAt = hasFullAccess && validIso(url.searchParams.get("startAt")) ? url.searchParams.get("startAt") : null;
+    const endAt = hasFullAccess && validIso(url.searchParams.get("endAt")) ? url.searchParams.get("endAt") : null;
     const rows = await fetchCheckPages(accounts, accountId, limit, startAt, endAt);
 
     return Response.json(
-      { rows, isPremium, limited: !isPremium },
+      { rows, isPremium: hasFullAccess, limited: !hasFullAccess },
       { headers: NO_STORE_HEADERS },
     );
   } catch (error) {

@@ -29,7 +29,7 @@ const MarketWatchPanel = dynamic(() => import("@/components/MarketWatchPanel"), 
 export default function MePage() {
   const { user, isAnonymousSession, loading: authLoading } = useAuthStatus();
   const { openAuthSheet } = useAuthActions();
-  const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
+  const { hasFullAccess, loading: subscriptionLoading } = useSubscriptionStatus();
   const { openSubscriptionPage } = useSubscriptionNavigation();
   const { products, loadingProducts, cataloguePublicationKey, cataloguePublicationComplete } = useSearchCatalogue();
   const { selectedStores } = useSearchBrowse();
@@ -48,7 +48,7 @@ export default function MePage() {
     () => (activeStatsTab === "watchlist" ? buildWatchlistStats(deferredProducts, savedProductIds, watchlistTopMode) : null),
     [activeStatsTab, deferredProducts, savedProductIds, watchlistTopMode],
   );
-  const watchlistStatsLocked = !subscriptionLoading && !isPremium;
+  const watchlistStatsLocked = !subscriptionLoading && !hasFullAccess;
   const { drops: recentPriceDrops, initialLoading: priceDropsLoading } = useRecentSpecialPriceDropState(cataloguePublicationKey, cataloguePublicationComplete, activeStatsTab === "market");
   const marketWatchStats = useMemo(
     () => activeStatsTab === "market" && deferredStatsTab === "market" && !priceDropsLoading && !statsWaitingForCatalogue ? buildMarketWatchStats(deferredProducts, selectedStores, recentPriceDrops) : null,

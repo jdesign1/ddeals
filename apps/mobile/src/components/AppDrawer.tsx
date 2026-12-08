@@ -13,6 +13,7 @@ import { useNotificationsData } from "@/lib/notifications-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
 import { useSearchCatalogue } from "@/lib/search-context";
 import { useSubscriptionStatus } from "@/lib/subscription-context";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 import { useWatchlistData } from "@/lib/watchlist-context";
 import { useDealNavigationFeedback } from "@/lib/deal-navigation-feedback-context";
 
@@ -194,7 +195,7 @@ export default function AppDrawer() {
               <span className="min-w-0">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <span className="min-w-0 truncate dd-type-control text-stone-900">{displayName}</span>
-                  {!subscriptionLoading && isPremium && (
+                  {IOS_SUBSCRIPTIONS_ENABLED && !subscriptionLoading && isPremium && (
                     <span className="shrink-0 rounded-full bg-fair-100 px-2 py-0.5 dd-type-badge text-fair-800">Plus</span>
                   )}
                 </span>
@@ -253,7 +254,7 @@ export default function AppDrawer() {
               <span className="dd-new-indicator-dot ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
             </button>
           )}
-          {!subscriptionLoading && !isPremium && (
+          {IOS_SUBSCRIPTIONS_ENABLED && !subscriptionLoading && !isPremium && (
             <Link href="/subscribe" onClick={closeDrawer} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-fair-800 transition-colors hover:bg-fair-50">
               <span className="material-symbols-outlined text-[24px] leading-none" style={{ fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24" }} aria-hidden="true">
                 workspace_premium

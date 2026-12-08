@@ -105,7 +105,7 @@ function isNativeIos(): boolean {
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { user } = useAuthStatus();
-  const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
+  const { isPremium, hasFullAccess, loading: subscriptionLoading } = useSubscriptionStatus();
   const { openSubscriptionPage } = useSubscriptionNavigation();
   const userId = user?.id;
   const client = getAccountsSupabaseClient();
@@ -138,7 +138,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const refreshNotifications = useCallback(async () => {
-    const refreshIdentityKey = `${user?.id ?? "signed-out"}:${isPremium ? "premium" : "free"}:${subscriptionLoading ? "loading" : "ready"}`;
+    const refreshIdentityKey = `${user?.id ?? "signed-out"}:${hasFullAccess ? "full-access" : "free"}:${subscriptionLoading ? "loading" : "ready"}`;
     const inFlight = refreshNotificationsInFlightRef.current;
     if (inFlight?.key === refreshIdentityKey) return inFlight.promise;
     const requestToken = Symbol(refreshIdentityKey);
@@ -157,7 +157,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
       let unlockedWatchlistProductIds: ReadonlySet<string> | null = null;
       let watchlistIds: ReadonlySet<string> | null = null;
-      if (!isPremium) {
+      if (!hasFullAccess) {
         try {
           const lists = await fetchUserLists(client);
           const currentWatchlistIds = lists
@@ -215,7 +215,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       if (!isCurrentRefresh()) return;
       setPushEnabledState(pushEnabled);
       const filteredUnreadAlerts = nextUnreadAlerts.filter((alert) => (
-        isPremium
+        hasFullAccess
         || (watchlistIds?.has(alert.list_id) && unlockedWatchlistProductIds?.has(alert.product_id))
       ));
       setUnreadAlerts((current) => {
@@ -237,7 +237,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (refreshNotificationsTokenRef.current === requestToken) refreshNotificationsTokenRef.current = null;
       }
     }
-  }, [client, isPremium, subscriptionLoading, user, userId]);
+  }, [client, hasFullAccess, isPremium, subscriptionLoading, user, userId]);
 
   const refreshPushPermission = useCallback(async (): Promise<PermissionState | null> => {
     if (!isNativeIos()) {

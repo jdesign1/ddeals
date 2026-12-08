@@ -69,7 +69,7 @@ import StickySubscriptionCta from "@/components/StickySubscriptionCta";
 export default function HistoryPage() {
   const { user, session, isAnonymousSession, loading: authLoading } = useAuthStatus();
   const { openAuthSheet } = useAuthActions();
-  const { isPremium } = useSubscriptionStatus();
+  const { isPremium, hasFullAccess } = useSubscriptionStatus();
   const { openSubscriptionPage } = useSubscriptionNavigation();
   const router = useRouter();
   const { products: liveProducts, loadingProducts: liveProductsLoading } = useSearchCatalogue();
@@ -172,7 +172,7 @@ export default function HistoryPage() {
     () => new Set(displayHistory.slice(0, 2).map((row) => row.id)),
     [displayHistory],
   );
-  const historyIsPremium = historyAccess.isPremium || isPremium;
+  const historyIsPremium = historyAccess.isPremium || hasFullAccess || isPremium;
   const filteredHistory = useMemo(() => {
     return displayHistory.filter((h) => {
       const matchesVerdict = !verdictFilter

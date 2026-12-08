@@ -222,7 +222,7 @@ const WatchlistProductRow = memo(function WatchlistProductRow({
 export default function ListsPage() {
   const { user, loading: authLoading } = useAuthStatus();
   const { openAuthSheet } = useAuthActions();
-  const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
+  const { hasFullAccess, loading: subscriptionLoading } = useSubscriptionStatus();
   const { openSubscriptionPage } = useSubscriptionNavigation();
   const userId = user?.id;
   const prefersReducedMotion = useReducedMotion();
@@ -375,7 +375,7 @@ export default function ListsPage() {
     }
     if (loadingWatchlist || subscriptionLoading || error || watchlistVisitRecordedRef.current === userId) return;
     watchlistVisitRecordedRef.current = userId;
-    if (isPremium) return;
+    if (hasFullAccess) return;
 
     const storageKey = watchlistVisitCountStorageKey(userId);
     let visitCount = 0;
@@ -388,10 +388,10 @@ export default function ListsPage() {
       return;
     }
 
-    if (!shouldShowWatchlistUpgradePrompt(watchlistItems.length, visitCount, isPremium)) return;
+    if (!shouldShowWatchlistUpgradePrompt(watchlistItems.length, visitCount, hasFullAccess)) return;
     const timer = window.setTimeout(() => setIsWatchlistUpgradePromptOpen(true), 350);
     return () => window.clearTimeout(timer);
-  }, [error, isPremium, loadingWatchlist, subscriptionLoading, userId, watchlistItems.length]);
+  }, [error, hasFullAccess, loadingWatchlist, subscriptionLoading, userId, watchlistItems.length]);
 
   const unreadAlertsByListItem = useMemo(() => {
     const grouped = new Map<string, UnreadListAlert[]>();
@@ -405,8 +405,8 @@ export default function ListsPage() {
   }, [unreadAlerts]);
 
   const lockedWatchlistProductIds = useMemo(
-    () => getLockedWatchlistProductIds(watchlistItems, subscriptionLoading || isPremium),
-    [isPremium, subscriptionLoading, watchlistItems],
+    () => getLockedWatchlistProductIds(watchlistItems, subscriptionLoading || hasFullAccess),
+    [hasFullAccess, subscriptionLoading, watchlistItems],
   );
 
   const updateProductIds = useMemo(

@@ -25,6 +25,7 @@ import {
   type AppleSubscriptionProduct,
 } from "@/lib/native-apple-subscriptions";
 import { subscriptionErrorMessage } from "@/lib/subscription-errors";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 
 interface SubscriptionContextValue {
   entitlements: SubscriptionEntitlementRecord[];
@@ -47,6 +48,7 @@ interface SubscriptionContextValue {
 
 export interface SubscriptionStatusContextValue {
   isPremium: boolean;
+  hasFullAccess: boolean;
   loading: boolean;
   currentSubscription: SubscriptionEntitlementRecord | null;
 }
@@ -86,7 +88,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const client = getAccountsSupabaseClient();
   const [entitlements, setEntitlements] = useState<SubscriptionEntitlementRecord[]>([]);
   const [products, setProducts] = useState<AppleSubscriptionProduct[]>([]);
-  const [productsLoading, setProductsLoading] = useState(true);
+  const [productsLoading, setProductsLoading] = useState(IOS_SUBSCRIPTIONS_ENABLED);
   // This is the first authoritative entitlement read for the current user.
   // Later refreshes (including native StoreKit reconciliation) run in the
   // background and must not make the profile briefly lose its Plus badge.
@@ -119,6 +121,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const configuredProductIds = configuredAppleProductIds();
   const configuredProductIdsKey = configuredProductIds.join(",");
   const isPremium = hasEntitlement(entitlements, SUBSCRIPTION_ENTITLEMENT_KEYS.premiumAccess);
+  const hasFullAccess = isPremium || !IOS_SUBSCRIPTIONS_ENABLED;
   const currentSubscription = chooseCurrentSubscription(entitlements, SUBSCRIPTION_ENTITLEMENT_KEYS.premiumAccess);
   const nativeEntitlementsSessionKey = nativeAvailable && user && session
     ? `${user.id}:${session.expires_at ?? ""}`
@@ -215,7 +218,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    if (!nativeAvailable || configuredProductIdsKey.length === 0) {
+    if (!IOS_SUBSCRIPTIONS_ENABLED || !nativeAvailable || configuredProductIdsKey.length === 0) {
       return () => {
         cancelled = true;
       };
@@ -241,6 +244,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }, [configuredProductIdsKey, nativeAvailable, setMappedSubscriptionError]);
 
   const purchase = useCallback(async (productId: string): Promise<boolean> => {
+    if (!IOS_SUBSCRIPTIONS_ENABLED) return false;
     if (!user || !session) {
       openAuthSheet("Create account before subscribing.");
       return false;
@@ -262,7 +266,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       // subscription options page) flash before the success screen appears.
       // The success screen stays in its confirming state while this promise
       // completes and then renders the active subscription.
-      router.replace("/subscribe/success");
+      if (IOS_SUBSCRIPTIONS_ENABLED) router.replace("/subscribe/success");
       if (!await refreshUntilPremium()) {
         throw new Error("SUBSCRIPTION_SYNC_PENDING");
       }
@@ -280,7 +284,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         }
         try {
           if (await refreshUntilPremium()) {
-            router.replace("/subscribe/success");
+            if (IOS_SUBSCRIPTIONS_ENABLED) router.replace("/subscribe/success");
             return true;
           }
         } catch {
@@ -318,7 +322,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (transactionCount === 0) throw new Error("No active Apple subscription was found.");
       // Keep the previous page out of view while the entitlement read catches
       // up with the verified Apple transaction.
-      router.replace("/subscribe/success");
+      if (IOS_SUBSCRIPTIONS_ENABLED) router.replace("/subscribe/success");
       if (!await refreshUntilPremium()) throw new Error("SUBSCRIPTION_SYNC_PENDING");
       return true;
     } catch (restoreError) {
@@ -326,7 +330,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
         try {
           await syncCurrentAppleSubscriptions(session.access_token, user.id);
           if (await refreshUntilPremium()) {
-            router.replace("/subscribe/success");
+            if (IOS_SUBSCRIPTIONS_ENABLED) router.replace("/subscribe/success");
             return true;
           }
         } catch {
@@ -342,6 +346,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }, [clearError, nativeAvailable, openAuthSheet, refreshUntilPremium, restoring, router, session, setMappedSubscriptionError, setSubscriptionError, unavailableMessage, user]);
 
   const openSubscriptionPage = useCallback(() => {
+    if (!IOS_SUBSCRIPTIONS_ENABLED) return;
     clearError();
     router.push("/subscribe");
   }, [clearError, router]);
@@ -366,8 +371,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }), [busyProductId, clearError, currentSubscription, entitlements, error, errorSource, isPremium, nativeAvailable, openSubscriptionPage, products, productsLoading, purchase, refresh, restore, restoring, subscriptionLoading]);
 
   const statusValue = useMemo<SubscriptionStatusContextValue>(
-    () => ({ isPremium, loading: subscriptionLoading, currentSubscription }),
-    [currentSubscription, isPremium, subscriptionLoading],
+    () => ({ isPremium, hasFullAccess, loading: subscriptionLoading, currentSubscription }),
+    [currentSubscription, hasFullAccess, isPremium, subscriptionLoading],
   );
 
   const navigationValue = useMemo<SubscriptionNavigationContextValue>(

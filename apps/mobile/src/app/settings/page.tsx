@@ -38,6 +38,7 @@ import {
   getSubscriptionRenewalLabel,
 } from "@/lib/subscription-display";
 import { isSubscriptionAccountRecoveryError } from "@/lib/subscription-errors";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 import { normalizeCategoryInterests } from "@/lib/category-interests";
 import CategoryInterestsSheet from "@/components/CategoryInterestsSheet";
 
@@ -337,7 +338,7 @@ function ProfileDetailsSheet({
                     </div>
                     <div className="mt-4 inline-flex max-w-full items-center justify-center gap-2">
                       <h3 className="min-w-0 max-w-full truncate dd-type-section text-white">{profileName}</h3>
-                      {!subscriptionLoading && isPremium && <span className="shrink-0 rounded-full bg-fair-400 px-2.5 py-1 dd-type-badge text-ink-950">Plus</span>}
+                      {IOS_SUBSCRIPTIONS_ENABLED && !subscriptionLoading && isPremium && <span className="shrink-0 rounded-full bg-fair-400 px-2.5 py-1 dd-type-badge text-ink-950">Plus</span>}
                     </div>
                     <p className="mt-1 max-w-full truncate dd-type-secondary text-white/65">{accountIdentifier}</p>
                   </div>
@@ -350,7 +351,7 @@ function ProfileDetailsSheet({
                     <div className="px-4 text-center">
                       <p className="dd-type-meta dd-type-meta-strong text-white/50">Plan</p>
                       <p className="mt-1 dd-type-control text-white">
-                        {subscriptionLoading ? "Checking…" : isPremium ? "Dodgy Deal Plus" : "Free account"}
+                        {subscriptionLoading ? "Checking…" : IOS_SUBSCRIPTIONS_ENABLED ? (isPremium ? "Dodgy Deal Plus" : "Free account") : "Full app access"}
                       </p>
                     </div>
                   </div>
@@ -646,7 +647,7 @@ export default function SettingsPage() {
               <h2 id="settings-profile-title" className="min-w-0 max-w-full truncate dd-type-section text-white">
                 {user ? profileName : "Your Dodgy Deal profile"}
               </h2>
-              {user && !subscriptionLoading && isPremium && (
+              {IOS_SUBSCRIPTIONS_ENABLED && user && !subscriptionLoading && isPremium && (
                 <span className="shrink-0 rounded-full bg-fair-100 px-2.5 py-1 dd-type-badge text-fair-800">Plus</span>
               )}
             </div>
@@ -901,7 +902,7 @@ export default function SettingsPage() {
         </div>
       </SettingsSection>
 
-      {!authLoading && user && (
+      {!authLoading && user && (IOS_SUBSCRIPTIONS_ENABLED || isPremium || isNativeAvailable) && (
         <SettingsSection id="settings-account-title" icon={CreditCard} title="Account">
           <div className="flex flex-col gap-3">
             <div className={`flex flex-col overflow-hidden rounded-2xl bg-stone-50 p-4 ${subscriptionLoading ? "h-[22rem]" : ""}`} aria-labelledby="settings-subscription-title" aria-busy={subscriptionLoading}>
@@ -947,17 +948,23 @@ export default function SettingsPage() {
                   </>
                 ) : (
                   <>
-                    <p className="mt-2 dd-type-secondary text-stone-600">Save up to 5 Watchlist items with a free account. Subscribe to unlock unlimited Watchlist items and full deal stats.</p>
-                    <button
-                      type="button"
-                      onClick={openSubscriptionPage}
-                      className={`${SETTINGS_SECONDARY_BUTTON_CLASS} mt-3`}
-                    >
-                      See subscription options
-                    </button>
+                    <p className="mt-2 dd-type-secondary text-stone-600">
+                      {IOS_SUBSCRIPTIONS_ENABLED
+                        ? "Save up to 5 Watchlist items with a free account. Subscribe to unlock unlimited Watchlist items and full deal stats."
+                        : "Subscriptions are currently unavailable. If you already subscribed through Apple, restore your purchase below."}
+                    </p>
+                    {IOS_SUBSCRIPTIONS_ENABLED && (
+                      <button
+                        type="button"
+                        onClick={openSubscriptionPage}
+                        className={`${SETTINGS_SECONDARY_BUTTON_CLASS} mt-3`}
+                      >
+                        See subscription options
+                      </button>
+                    )}
                     {isNativeAvailable && (
                       <div className="mt-3 border-t border-stone-200 pt-3">
-                        <p className="dd-type-meta text-stone-500">Already subscribed through Apple but not seeing access? We normally check automatically.</p>
+                        <p className="dd-type-meta text-stone-500">{IOS_SUBSCRIPTIONS_ENABLED ? "Already subscribed through Apple but not seeing access? We normally check automatically." : "Already purchased through Apple? Restore your purchase here."}</p>
                         <button
                           type="button"
                           onClick={() => void restore()}

@@ -12,6 +12,7 @@ import { useAuthActions, useAuthStatus } from "@/lib/auth-context";
 import { getAccountEmailDisplay } from "@/lib/account-display";
 import { usePageHeader } from "@/lib/header-context";
 import { useSubscriptionNavigation, useSubscriptionStatus } from "@/lib/subscription-context";
+import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 
 /**
  * "Manage Account" -- ported (in spirit, not verbatim) from
@@ -107,7 +108,7 @@ export default function AccountPage() {
         )}
       </div>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-ink-200 bg-ink-50 p-5 shadow-xs" aria-labelledby="subscription-heading">
+      {IOS_SUBSCRIPTIONS_ENABLED && <section className="flex flex-col gap-3 rounded-2xl border border-ink-200 bg-ink-50 p-5 shadow-xs" aria-labelledby="subscription-heading">
         <div>
           <p className="dd-type-meta dd-type-meta-strong uppercase tracking-[0.08em] text-ink-700">Dodgy Deal Plus</p>
           <h2 id="subscription-heading" className="mt-1 dd-type-section text-ink-950">
@@ -129,7 +130,7 @@ export default function AccountPage() {
           {subscriptionLoading && <ButtonSpinner className="h-5 w-5" />}
           {isPremium ? "View subscription" : "See subscription options"}
         </button>
-      </section>
+      </section>}
 
       <div className="rounded-2xl border border-dashed border-stone-300 bg-stone-50 p-4">
         <p className="text-[13px] leading-relaxed text-stone-500">
