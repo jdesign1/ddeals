@@ -1,4 +1,4 @@
-import { getAuthenticatedAccount, requireAccountsAdmin } from "@/lib/accounts-server";
+import { getAuthenticatedAccount, isUuid, requireAccountsAdmin } from "@/lib/accounts-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,12 +24,14 @@ export async function GET(request: Request): Promise<Response> {
     const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 && requestedOffset <= 100_000
       ? requestedOffset
       : 0;
-    const { data, error } = await accounts.rpc("get_deal_detective_streak_leaderboard", { p_offset: offset, p_limit: 50 });
+    const { data, error } = await accounts.rpc("get_deal_detective_streak_leaderboard_with_profiles", { p_offset: offset, p_limit: 50 });
     if (error) throw error;
 
     const entries = (Array.isArray(data) ? data : []).flatMap((row: Record<string, unknown>) => {
       if (
         typeof row.rank_position !== "number"
+        || typeof row.user_id !== "string"
+        || !isUuid(row.user_id)
         || typeof row.display_name !== "string"
         || typeof row.best_streak !== "number"
         || typeof row.current_streak !== "number"
@@ -37,6 +39,7 @@ export async function GET(request: Request): Promise<Response> {
       ) return [];
       return [{
         position: row.rank_position,
+        user_id: row.user_id,
         display_name: row.display_name,
         city: row.city,
         best_streak: row.best_streak,

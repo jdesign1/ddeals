@@ -238,3 +238,18 @@ export async function fetchCommunityPublicProfile(
   if (!response.ok || !payload?.profile) throw new Error(payload?.error ?? "This shopper profile is unavailable right now.");
   return normaliseCommunityProfileSummary(payload.profile);
 }
+
+export async function fetchCommunityPublicProfileByAuthorId(
+  authorId: string,
+  signal?: AbortSignal,
+): Promise<CommunityProfileSummary> {
+  const response = await fetch(`/api/community/profile?streakUserId=${encodeURIComponent(authorId)}`, {
+    cache: "no-store",
+    signal,
+  });
+  const payload = (await response.json().catch(() => null)) as
+    | { profile?: CommunityProfileSummary; error?: string }
+    | null;
+  if (!response.ok || !payload?.profile) throw new Error(payload?.error ?? "This shopper profile is unavailable right now.");
+  return normaliseCommunityProfileSummary(payload.profile);
+}

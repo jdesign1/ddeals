@@ -49,8 +49,11 @@ async function readPublicProfileFields(
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const noteId = url.searchParams.get("noteId")?.trim() ?? "";
+  const streakUserId = url.searchParams.get("streakUserId")?.trim() ?? "";
   const token = getBearerToken(request);
   let targetAuthorId = "";
+
+  if (noteId && streakUserId) return errorResponse("Choose one public profile lookup.", 400);
 
   try {
     const accounts = requireAccountsAdmin();
@@ -66,6 +69,19 @@ export async function GET(request: Request) {
       if (noteError) throw noteError;
       if (!note?.author_id) return errorResponse("That community profile could not be found.", 404);
       targetAuthorId = note.author_id;
+    } else if (streakUserId) {
+      if (!isUuid(streakUserId)) return errorResponse("That community profile could not be found.", 404);
+      const { data: publicTip, error: publicTipError } = await accounts
+        .from("community_price_notes")
+        .select("id")
+        .eq("author_id", streakUserId)
+        .eq("status", "approved")
+        .not("published_at", "is", null)
+        .limit(1)
+        .maybeSingle();
+      if (publicTipError) throw publicTipError;
+      if (!publicTip) return errorResponse("That community profile could not be found.", 404);
+      targetAuthorId = streakUserId;
     } else {
       if (!token) return errorResponse("Log in to view your community profile.", 401);
       const account = await getAuthenticatedAccount(token);
@@ -76,7 +92,7 @@ export async function GET(request: Request) {
 
     const publicProfileFields = await readPublicProfileFields(accounts, targetAuthorId);
 
-    if (noteId) {
+    if (noteId || streakUserId) {
       const { data: authorNotes, error: authorNotesError } = await accounts
         .from("community_price_notes")
         .select("helpful_count")

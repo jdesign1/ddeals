@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import type { DealFilter } from "@/lib/deal-filters";
 import BottomSheetPortal from "@/components/BottomSheetPortal";
 import DealDetectiveEntryCard from "@/components/DealDetectiveEntryCard";
+import type { LeaderboardEntry } from "@/components/DealDetectiveStreakLeaderboard";
 import MascotImage from "@/components/MascotImage";
 import type { DealDetectiveQuizCase, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
 import { readDealDetectiveStreak, type DealDetectiveStreakState } from "@/lib/deal-detective-streak";
@@ -18,6 +19,35 @@ function GameScreenLoading() {
   return (
     <div className="flex min-h-full flex-1 items-center justify-center px-5 pt-16 pb-6" role="status" aria-label="Loading game">
       <span className="dd-type-control dd-type-control-strong text-stone-600">Loading game…</span>
+    </div>
+  );
+}
+
+function LeaderboardScreenLoading() {
+  return (
+    <div className="space-y-3" role="status" aria-label="Loading streak leaderboard" aria-live="polite">
+      <p className="dd-type-secondary text-stone-600">Loading public streaks…</p>
+      {[0, 1, 2].map((item) => (
+        <div key={item} className="flex min-h-16 items-center gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-3 shadow-xs motion-safe:animate-pulse" aria-hidden="true">
+          <span className="h-4 w-7 rounded bg-stone-100" />
+          <span className="h-10 w-10 rounded-full bg-stone-100" />
+          <span className="flex-1 space-y-2">
+            <span className="block h-3 w-2/3 rounded bg-stone-100" />
+            <span className="block h-3 w-1/3 rounded bg-stone-100" />
+          </span>
+          <span className="h-6 w-7 rounded bg-stone-100" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PublicProfileScreenLoading() {
+  return (
+    <div className="space-y-3" role="status" aria-label="Loading shopper profile" aria-live="polite">
+      <p className="dd-type-secondary text-stone-600">Loading shopper profile…</p>
+      <div className="h-14 rounded-2xl border border-stone-200 bg-white motion-safe:animate-pulse" aria-hidden="true" />
+      <div className="h-28 rounded-2xl border border-stone-200 bg-white motion-safe:animate-pulse" aria-hidden="true" />
     </div>
   );
 }
@@ -34,7 +64,12 @@ const SupermarketShowdown = dynamic(() => import("@/components/SupermarketShowdo
 
 const DealDetectiveStreakLeaderboard = dynamic(() => import("@/components/DealDetectiveStreakLeaderboard"), {
   ssr: false,
-  loading: GameScreenLoading,
+  loading: LeaderboardScreenLoading,
+});
+
+const DealDetectiveStreakProfile = dynamic(() => import("@/components/DealDetectiveStreakProfile"), {
+  ssr: false,
+  loading: PublicProfileScreenLoading,
 });
 
 interface NewSpecialsModalProps {
@@ -79,12 +114,14 @@ function NewSpecialsModal({
   const [showQuiz, setShowQuiz] = useState(gameOnly);
   const [showShowdown, setShowShowdown] = useState(false);
   const [showStreakLeaderboard, setShowStreakLeaderboard] = useState(false);
+  const [selectedStreakProfile, setSelectedStreakProfile] = useState<LeaderboardEntry | null>(null);
   const [displayedShowdownCase, setDisplayedShowdownCase] = useState<SupermarketShowdownCase | null>(null);
   const [displayedQuizCase, setDisplayedQuizCase] = useState<DealDetectiveQuizCase | null>(quizCase);
   const [consumedQuizCaseKey, setConsumedQuizCaseKey] = useState<string | null>(null);
   const hasNewSpecials = (summary?.total ?? 0) > 0;
   const hasRatedSpecials = (summary?.realDeals ?? 0) > 0 || (summary?.dodgyDeals ?? 0) > 0;
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const streakBackButtonRef = useRef<HTMLButtonElement>(null);
   const quizTriggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
@@ -110,10 +147,11 @@ function NewSpecialsModal({
 
   useEffect(() => {
     if (!open || !dailyGamesOnly) return;
-    // Start loading both game screens while the shopper is choosing a case.
+    // Warm the game and leaderboard screens while the shopper is choosing.
     // The dynamic components reuse these module requests on navigation.
     void import("@/components/DealDetectiveQuiz").catch(() => {});
     void import("@/components/SupermarketShowdown").catch(() => {});
+    void import("@/components/DealDetectiveStreakLeaderboard").catch(() => {});
   }, [dailyGamesOnly, open]);
 
   useEffect(() => {
@@ -122,6 +160,7 @@ function NewSpecialsModal({
         setShowQuiz(false);
         setShowShowdown(false);
         setShowStreakLeaderboard(false);
+        setSelectedStreakProfile(null);
         setDisplayedShowdownCase(null);
         setDisplayedQuizCase(null);
         setConsumedQuizCaseKey(null);
@@ -201,6 +240,12 @@ function NewSpecialsModal({
     };
   }, [handleClose, open]);
 
+  useEffect(() => {
+    if (!open || !dailyGamesOnly || !showStreakLeaderboard || !selectedStreakProfile) return;
+    const frame = window.requestAnimationFrame(() => streakBackButtonRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [dailyGamesOnly, open, selectedStreakProfile, showStreakLeaderboard]);
+
   const handleDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
     const focusable = Array.from(
@@ -257,9 +302,16 @@ function NewSpecialsModal({
               <div className="pointer-events-none sticky top-0 z-40 h-0">
                 {dailyGamesOnly && showStreakLeaderboard && (
                   <button
+                    ref={streakBackButtonRef}
                     type="button"
-                    onClick={() => setShowStreakLeaderboard(false)}
-                    aria-label="Back to today’s games"
+                    onClick={() => {
+                      if (selectedStreakProfile) {
+                        setSelectedStreakProfile(null);
+                      } else {
+                        setShowStreakLeaderboard(false);
+                      }
+                    }}
+                    aria-label={selectedStreakProfile ? "Back to streak leaderboard" : "Back to today’s games"}
                     className="pointer-events-auto absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-white shadow-md transition-colors hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2"
                   >
                     <ChevronLeft className="h-6 w-6" aria-hidden="true" />
@@ -340,11 +392,39 @@ function NewSpecialsModal({
                       className="flex min-h-full flex-1 flex-col pt-14"
                     >
                       <div className="flex min-h-14 items-center border-b border-stone-200 px-5">
-                        <h2 id="new-specials-title" className="font-display text-lg font-extrabold text-stone-900">Streak leaderboard</h2>
+                        <h2 id="new-specials-title" className="font-display text-lg font-extrabold text-stone-900">
+                          {selectedStreakProfile ? "Shopper profile" : "Streak leaderboard"}
+                        </h2>
                       </div>
-                      <div className="flex-1 overflow-y-auto px-5 py-4">
-                        <p id="new-specials-description" className="mb-4 dd-type-secondary text-stone-600">Public tip contributors ranked by their best Deal Detective win streak.</p>
-                        <DealDetectiveStreakLeaderboard accessToken={accessToken} />
+                      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+                        <AnimatePresence mode="wait" initial={false}>
+                          {selectedStreakProfile ? (
+                            <motion.div
+                              key={`streak-profile-${selectedStreakProfile.user_id}`}
+                              initial={prefersReducedMotion ? false : { opacity: 0, x: 18 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={prefersReducedMotion ? undefined : { opacity: 0, x: -12 }}
+                              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
+                            >
+                              <p id="new-specials-description" className="sr-only">Public Deal Detective profile details and community activity.</p>
+                              <DealDetectiveStreakProfile entry={selectedStreakProfile} />
+                            </motion.div>
+                          ) : (
+                            <motion.div
+                              key="streak-rankings"
+                              initial={prefersReducedMotion ? false : { opacity: 0, x: 18 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              exit={prefersReducedMotion ? undefined : { opacity: 0, x: -12 }}
+                              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.22, ease: "easeOut" }}
+                            >
+                              <p id="new-specials-description" className="mb-4 dd-type-secondary text-stone-600">See who is leading around NZ with the most winning streaks</p>
+                              <DealDetectiveStreakLeaderboard
+                                accessToken={accessToken}
+                                onSelectProfile={setSelectedStreakProfile}
+                              />
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                       </div>
                     </motion.div>
                   ) : (
