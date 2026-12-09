@@ -11,6 +11,7 @@ export default function UnreadListItem({
   isUnread,
   updates,
   onUpdateClick,
+  onOpenAssessment,
   productBrand,
   productImage,
   productUnit,
@@ -22,6 +23,7 @@ export default function UnreadListItem({
   isUnread: boolean;
   updates: ReadonlyArray<UnreadListAlert>;
   onUpdateClick?: () => void;
+  onOpenAssessment?: (storeName: string) => void;
   productBrand?: string | null;
   productImage?: string | null;
   productUnit?: string | null;
@@ -43,6 +45,10 @@ export default function UnreadListItem({
   };
 
   const closeSheet = () => setIsSheetOpen(false);
+  const openAssessment = (storeName: string) => {
+    setIsSheetOpen(false);
+    onOpenAssessment?.(storeName);
+  };
   const clearSheet = () => setVisibleUpdates([]);
 
   const showUpdateButton = Boolean(onUpdateClick && isUnread && !hasViewedLatestUpdate);
@@ -77,6 +83,7 @@ export default function UnreadListItem({
           updates={visibleUpdates}
           onClose={closeSheet}
           onExited={clearSheet}
+          onOpenAssessment={onOpenAssessment ? openAssessment : undefined}
           productBrand={productBrand}
           productImage={productImage}
           productUnit={productUnit}

@@ -28,7 +28,7 @@ export default function WatchlistUpdateSheet({
   updates: ReadonlyArray<UnreadListAlert>;
   onClose: () => void;
   onExited?: () => void;
-  onOpenAssessment?: () => void;
+  onOpenAssessment?: (storeName: string) => void;
   productBrand?: string | null;
   productImage?: string | null;
   productUnit?: string | null;
@@ -93,6 +93,8 @@ export default function WatchlistUpdateSheet({
                   currentStore={firstUpdate?.store_name}
                   currentPrice={firstUpdate?.price}
                   currentPriceClassName={firstPriceTone}
+                  onClick={onOpenAssessment && firstUpdate ? () => onOpenAssessment(firstUpdate.store_name) : undefined}
+                  actionLabel={firstUpdate ? `View ${productName} deal assessment at ${firstUpdate.store_name}` : undefined}
                 />
                 <ul className="flex flex-col divide-y divide-stone-100 rounded-2xl border border-stone-200/80 bg-white" aria-label={`Updates for ${productName}`}>
                   {visibleUpdates.map((update) => {
@@ -129,7 +131,6 @@ export default function WatchlistUpdateSheet({
                 {remainingCount > 0 && <p className="-mt-2 text-center text-xs font-semibold text-stone-500">Plus {remainingCount} older update{remainingCount === 1 ? "" : "s"}.</p>}
 
                 <div className="flex flex-col gap-3">
-                  {onOpenAssessment && <button type="button" onClick={onOpenAssessment} className="dd-btn dd-btn-primary w-full cursor-pointer">View deal assessment</button>}
                   <button type="button" onClick={onClose} className="dd-btn dd-btn-outline-muted w-full cursor-pointer">Close</button>
                 </div>
               </div>

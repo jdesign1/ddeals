@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown, Info, X } from "lucide-react";
 import ButtonSpinner from "@/components/ButtonSpinner";
 import {
@@ -46,6 +47,8 @@ import { getLockedPreviewOpacity } from "@/lib/locked-preview";
 import { sortWatchlistItems, watchlistItemDeal } from "@/lib/watchlist-sort";
 import { getLockedWatchlistProductIds, shouldShowWatchlistUpgradePrompt } from "@/lib/watchlist-upgrade";
 import { subscribeToCataloguePublication } from "@/lib/catalogue-publication";
+import { prepareDealNavigation } from "@/lib/deal-navigation";
+import { useDealNavigationActivation } from "@/lib/deal-navigation-feedback-context";
 
 type WatchlistDealTypeCounts = {
   realSavers: number;
@@ -153,6 +156,8 @@ const WatchlistProductRow = memo(function WatchlistProductRow({
   removeProduct: (productId: string) => Promise<void>;
   reload: (showLoading?: boolean) => Promise<void>;
 }) {
+  const router = useRouter();
+  const { beginNavigation } = useDealNavigationActivation();
   const sourceItem = entry.sourceItems[0]!;
 
   const unreadUpdates = useMemo(
@@ -168,6 +173,10 @@ const WatchlistProductRow = memo(function WatchlistProductRow({
     },
     [entry.productId, entry.sourceItems, markListItemViewed, rememberPrioritizedProduct],
   );
+  const openAssessmentFromUpdate = useCallback((storeName: string) => {
+    if (!card || isLocked || !beginNavigation()) return;
+    router.push(prepareDealNavigation(router, card, storeName));
+  }, [beginNavigation, card, isLocked, router]);
   const onRemove = useCallback(() => void removeProduct(entry.productId), [entry.productId, removeProduct]);
   const onAfterNotOnSpecial = useCallback(() => void reload(false), [reload]);
   const relatedStores = useMemo(
@@ -194,6 +203,7 @@ const WatchlistProductRow = memo(function WatchlistProductRow({
         productImage={card?.image ?? meta?.image_url}
         productUnit={card?.unit ?? meta?.unit_size}
         onUpdateClick={isLocked || !isOnSpecial ? undefined : onDealAssessmentOpen}
+        onOpenAssessment={!isLocked && card && isOnSpecial ? openAssessmentFromUpdate : undefined}
       >
         {card && deal ? (
           <ListItemProductCard
