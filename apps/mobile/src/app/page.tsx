@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
 import {
   matchesAnySelectedStore,
   STORE_DISPLAY_FALLBACK,
@@ -33,6 +34,7 @@ import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-co
 import { getNewSpecialDealKey, getNewSpecialsStorageScope } from "@/lib/new-specials";
 import {
   DEFAULT_CHECK_DEALS_BELT_ORDER,
+  normalizeCheckDealsBeltOrder,
   readCheckDealsBeltOrder,
   writeCheckDealsBeltOrder,
   type CheckDealsBeltId,
@@ -662,6 +664,10 @@ function buildSnapshotDealGroups(
 const TRENDING_PAGE_SIZE = 12;
 
 export default function HomePage() {
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const beltOrderLayoutTransition = prefersReducedMotion
+    ? ({ duration: 0 } as const)
+    : ({ type: "spring", stiffness: 420, damping: 42 } as const);
   // `products`/`loadingProducts`/`error` and the search bar's own
   // query/active state now come from the global `SearchProvider`
   // (lib/search-context.tsx, 2026-08-09) instead of a local fetch + local
@@ -762,6 +768,7 @@ export default function HomePage() {
   const beltOrderScope = getNewSpecialsStorageScope(user?.id, isAnonymousSession);
   const didYouKnowStorageScope = getDidYouKnowScope(beltOrderScope, selectedStores);
   const [checkDealsBeltOrder, setCheckDealsBeltOrder] = useState<CheckDealsBeltId[]>(() => [...DEFAULT_CHECK_DEALS_BELT_ORDER]);
+  const beltOrderUserEditRef = useRef<{ scope: string; order: CheckDealsBeltId[] } | null>(null);
   const preferredCategories = useMemo(
     () => normalizeCategoryInterests(profile?.preferred_categories),
     [profile?.preferred_categories],
@@ -774,15 +781,23 @@ export default function HomePage() {
   const deferredCatalogueProducts = useDeferredValue(products);
 
   useEffect(() => {
+    if (authLoading) return;
     const loadTimer = window.setTimeout(() => {
-      setCheckDealsBeltOrder(readCheckDealsBeltOrder(beltOrderScope));
+      const latestUserEdit = beltOrderUserEditRef.current;
+      setCheckDealsBeltOrder(
+        latestUserEdit?.scope === beltOrderScope
+          ? [...latestUserEdit.order]
+          : readCheckDealsBeltOrder(beltOrderScope),
+      );
     }, 0);
     return () => window.clearTimeout(loadTimer);
-  }, [beltOrderScope]);
+  }, [authLoading, beltOrderScope]);
 
   const handleBeltOrderChange = (order: CheckDealsBeltId[]) => {
-    setCheckDealsBeltOrder(order);
-    writeCheckDealsBeltOrder(order, beltOrderScope);
+    const normalizedOrder = normalizeCheckDealsBeltOrder(order);
+    beltOrderUserEditRef.current = { scope: beltOrderScope, order: normalizedOrder };
+    setCheckDealsBeltOrder(normalizedOrder);
+    writeCheckDealsBeltOrder(normalizedOrder, beltOrderScope);
   };
   const closeBeltOrderSheet = useCallback(() => setIsBeltOrderSheetOpen(false), []);
 
@@ -1417,36 +1432,47 @@ export default function HomePage() {
                 if (belt === "did-you-know") {
                   if (didYouKnowCards.length === 0) {
                     return isDidYouKnowPending
-                      ? <DidYouKnowCarouselSkeleton key={belt} />
+                      ? (
+                        <motion.div key={belt} layout="position" transition={beltOrderLayoutTransition} className="min-w-0">
+                          <DidYouKnowCarouselSkeleton />
+                        </motion.div>
+                      )
                       : null;
                   }
                   return (
-                    <DidYouKnowCarousel
-                      key={belt}
-                      cards={didYouKnowCards}
-                      publicationKey={cataloguePublicationKey}
-                      publicationComplete={cataloguePublicationComplete}
-                      storageScope={didYouKnowStorageScope}
-                      launchSeed={didYouKnowLaunchSeed}
-                      onBrowse={handleDidYouKnowBrowse}
-                    />
+                    <motion.div key={belt} layout="position" transition={beltOrderLayoutTransition} className="min-w-0">
+                      <DidYouKnowCarousel
+                        cards={didYouKnowCards}
+                        publicationKey={cataloguePublicationKey}
+                        publicationComplete={cataloguePublicationComplete}
+                        storageScope={didYouKnowStorageScope}
+                        launchSeed={didYouKnowLaunchSeed}
+                        onBrowse={handleDidYouKnowBrowse}
+                      />
+                    </motion.div>
                   );
                 }
                 if (belt === "for-you") {
                   if (preferredCategories.length === 0) return null;
                   return (
-                    <ForYouCategoryRail
-                      key={belt}
-                      categories={preferredCategories}
-                      counts={savedCategoryCounts}
-                      unreadCategories={unreadForYouCategories}
-                      onOpenCategory={handleForYouCategoryOpen}
-                      onEditCategories={handleOpenCategoryInterestsSheet}
-                    />
+                    <motion.div key={belt} layout="position" transition={beltOrderLayoutTransition} className="min-w-0">
+                      <ForYouCategoryRail
+                        categories={preferredCategories}
+                        counts={savedCategoryCounts}
+                        unreadCategories={unreadForYouCategories}
+                        onOpenCategory={handleForYouCategoryOpen}
+                        onEditCategories={handleOpenCategoryInterestsSheet}
+                      />
+                    </motion.div>
                   );
                 }
                 return (
-                  <section key={belt} className="flex flex-col gap-2">
+                  <motion.section
+                    key={belt}
+                    layout="position"
+                    transition={beltOrderLayoutTransition}
+                    className="flex flex-col gap-2"
+                  >
                     <MemoizedCheckDealsToolbar
                       dealFilter="all"
                       surfaceClassName="bg-stone-100"
@@ -1496,7 +1522,7 @@ export default function HomePage() {
                       onSeeAll={handleDodgyDealsSeeAll}
                       onSeeMore={handleDodgyDealsSeeAll}
                     />
-                  </section>
+                  </motion.section>
                 );
               })}
               <BrandRail brands={topRealSaverBrands} onSelectBrand={handleBrandSelect} />

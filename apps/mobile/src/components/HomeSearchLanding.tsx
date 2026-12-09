@@ -20,7 +20,7 @@ function HomeSearchLanding() {
   }, [openSearchForFilter]);
 
   return (
-    <section className="bg-stone-100 px-5 pb-10 pt-10" aria-label="Search current specials">
+    <section className="bg-stone-100 px-5 pb-10 pt-[30px]" aria-label="Search current specials">
       <div
         data-home-search-dock-target
         aria-hidden={isDocked}
@@ -32,7 +32,7 @@ function HomeSearchLanding() {
             layoutId="home-search-field"
             transition={{ layout: { type: "spring", stiffness: 420, damping: 42 } }}
             data-onboarding="search-bar"
-            className="dd-search-control absolute inset-0 flex h-14 items-center rounded-full border border-stone-200 bg-white pl-4 pr-5 transition-colors focus-within:border-stone-900"
+            className="dd-search-control absolute inset-0 flex h-14 items-center rounded-full border border-stone-300 bg-white pl-4 pr-5 transition-colors focus-within:border-stone-900"
           >
             <WinkMascot className="wink-mascot--search mascot-wave mr-3 h-8 w-8 shrink-0" />
             <input

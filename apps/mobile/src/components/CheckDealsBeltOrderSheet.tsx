@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, ArrowUp, X } from "lucide-react";
 import BottomSheetPortal from "@/components/BottomSheetPortal";
 import {
@@ -22,6 +22,11 @@ export default function CheckDealsBeltOrderSheet({
 }) {
   const dialogRef = useRef<HTMLElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const prefersReducedMotion = useReducedMotion() ?? false;
+  const [moveAnnouncement, setMoveAnnouncement] = useState("Move sections to update their order on Home.");
+  const rowLayoutTransition = prefersReducedMotion
+    ? ({ duration: 0 } as const)
+    : ({ type: "spring", stiffness: 420, damping: 42 } as const);
 
   useEffect(() => {
     if (!open) return;
@@ -67,6 +72,8 @@ export default function CheckDealsBeltOrderSheet({
     if (nextIndex < 0 || nextIndex >= order.length) return;
     const next = [...order];
     [next[index], next[nextIndex]] = [next[nextIndex], next[index]];
+    const movedBelt = next[nextIndex];
+    setMoveAnnouncement(`${CHECK_DEALS_BELT_LABELS[movedBelt]} moved to position ${nextIndex + 1}. Home order updated.`);
     onChange(next);
   };
 
@@ -87,6 +94,7 @@ export default function CheckDealsBeltOrderSheet({
               role="dialog"
               aria-modal="true"
               aria-labelledby="check-deals-belt-order-title"
+              aria-describedby="check-deals-belt-order-help"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -96,6 +104,9 @@ export default function CheckDealsBeltOrderSheet({
               <div className="dd-bottom-sheet-titlebar flex items-center justify-between border-b border-stone-100 px-5 pb-3 pt-4">
                 <div>
                   <h3 id="check-deals-belt-order-title" className="dd-type-sheet-title text-stone-900">Change page order</h3>
+                  <p id="check-deals-belt-order-help" aria-live="polite" className="mt-1 dd-type-meta text-stone-500">
+                    {moveAnnouncement}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -109,7 +120,12 @@ export default function CheckDealsBeltOrderSheet({
 
               <div className="space-y-2 px-5 py-4 pb-safe-sm">
                 {order.map((belt, index) => (
-                  <div key={belt} className="flex items-center gap-3 rounded-2xl border border-stone-200/80 bg-fair-50 px-3 py-2.5">
+                  <motion.div
+                    key={belt}
+                    layout="position"
+                    transition={rowLayoutTransition}
+                    className="flex items-center gap-3 rounded-2xl border border-stone-200/80 bg-fair-50 px-3 py-2.5"
+                  >
                     <span className="min-w-0 flex-1 dd-type-control text-stone-800">{CHECK_DEALS_BELT_LABELS[belt]}</span>
                     <div className="flex shrink-0 items-center gap-1">
                       <button
@@ -131,7 +147,7 @@ export default function CheckDealsBeltOrderSheet({
                         <ArrowDown className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </motion.section>
