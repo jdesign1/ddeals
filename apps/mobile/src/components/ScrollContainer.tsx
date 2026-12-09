@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type TouchEvent } from "react";
+import { LayoutGroup, motion } from "motion/react";
 import AppHeader from "@/components/AppHeader";
 import BackToTopButton from "@/components/BackToTopButton";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
@@ -454,8 +455,9 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
 
   return (
     <>
-    <div
+    <motion.div
       ref={scrollRef}
+      layoutScroll
       aria-hidden={isDrawerOpen || undefined}
       inert={isDrawerOpen ? true : undefined}
       // Explicitly reserve vertical gestures for this scroll surface. This
@@ -485,6 +487,7 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
       onTouchCancel={resetPull}
       onScroll={handleScroll}
     >
+      <LayoutGroup id="home-search-dock">
       {pathname === "/" ? (
         /* Keep Check Deals' global nav in a sticky stack. Its layout
            height stays fixed while the child chrome animates on scroll. */
@@ -503,7 +506,8 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
-    </div>
+      </LayoutGroup>
+    </motion.div>
     <BackToTopButton
       scrollRef={scrollRef}
       enabled={!isDrawerOpen && (pathname === "/" || pathname === "/history" || pathname === "/lists" || pathname === "/me")}

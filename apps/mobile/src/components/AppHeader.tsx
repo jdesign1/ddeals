@@ -241,7 +241,12 @@ export default function AppHeader({
   const isHomeRoute = pathname === "/";
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
   const searchControl = (
-    <label data-onboarding="search-bar" className="dd-search-control flex h-11 min-w-0 flex-1 items-center rounded-full border border-stone-300 bg-white px-4 text-left transition-colors focus-within:border-stone-900">
+    <motion.label
+      layoutId={isDockedHomeHeader ? "home-search-field" : undefined}
+      transition={{ layout: { type: "spring", stiffness: 420, damping: 42 } }}
+      data-onboarding="search-bar"
+      className="dd-search-control flex h-11 min-w-0 flex-1 items-center rounded-full border border-stone-300 bg-white px-4 text-left transition-colors focus-within:border-stone-900"
+    >
       <WinkMascot className="wink-mascot--search mascot-wave mr-3" />
       <input
         id="global-search-input"
@@ -258,7 +263,7 @@ export default function AppHeader({
         className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-700 placeholder:text-stone-400 focus:outline-none"
         enterKeyHint="search"
       />
-    </label>
+    </motion.label>
   );
   const profileButton = (
     <button type="button" id="global-header-menu-btn" aria-label={user && !isAnonymousSession ? "Open profile menu" : "Open menu"} aria-controls="global-navigation-drawer" aria-expanded={isDrawerOpen} onClick={toggleDrawer} className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${user && !isLoggedOut ? "border-fair-600 bg-fair-600 text-white hover:bg-fair-700" : isLoggedOut ? "border-ink-900 bg-ink-900 text-white hover:bg-ink-900" : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"}`}>
@@ -309,20 +314,7 @@ export default function AppHeader({
           ) : (
             <div aria-hidden={refreshStatus !== null} className={`flex min-w-0 items-center gap-2.5 ${isHomeRoute ? "w-full" : "flex-1"}`}>
               {profileButton}
-              <AnimatePresence initial={false}>
-                {isDockedHomeHeader && (
-                  <motion.div
-                    key="home-docked-search"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
-                    className="min-w-0 flex-1"
-                  >
-                    {searchControl}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {isDockedHomeHeader && <div className="min-w-0 flex-1">{searchControl}</div>}
               {!isHomeRoute && searchControl}
               {isWatchlist && (
                 <button
