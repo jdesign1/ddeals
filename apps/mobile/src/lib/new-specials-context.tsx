@@ -766,7 +766,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const canOpenDetectiveCase = Boolean(
     detectiveAvailability.ready
     && dailyGameValidationReady
-    && !detectiveCasePlayedForCurrentPublication
     && !completedDailyGameTypes.has("deal-detective")
     && (detectiveCase || canCreateDetectiveCaseOnDemand),
   );
@@ -786,7 +785,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     && (
       (hasLocallyUnplayedDailyGame && (loadingProducts || !storageReady || !localDailyGameStateReady))
       || (candidateCase
-        && !detectiveCasePlayedForCurrentPublication
         && !completedDailyGameTypes.has("deal-detective")
         && (detectiveAvailability.loading
           || !dailyGameValidationReady

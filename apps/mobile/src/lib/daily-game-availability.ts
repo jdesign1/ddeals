@@ -34,7 +34,21 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
   useEffect(() => {
     if (!query) return;
     let controller: AbortController | null = null;
+    let retryTimer: number | null = null;
+    let retryAttempt = 0;
+    const clearRetry = () => {
+      if (retryTimer === null) return;
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    };
+    const retry = () => {
+      setAvailability({ key, status: "loading" });
+      const delay = Math.min(1_000 * (2 ** Math.min(retryAttempt, 5)), 30_000);
+      retryAttempt = Math.min(retryAttempt + 1, 5);
+      retryTimer = window.setTimeout(check, delay);
+    };
     const check = () => {
+      clearRetry();
       controller?.abort();
       const request = new AbortController();
       controller = request;
@@ -45,29 +59,38 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
         signal: request.signal,
       })
         .then(async (response) => {
-          const data = await response.json();
-          if (!request.signal.aborted && response.ok && data.correct_side === expectedSide
+          const data = await response.json().catch(() => null) as { correct_side?: unknown; challenge_token?: unknown; expires_at?: unknown; error?: unknown } | null;
+          if (request.signal.aborted) return;
+          if (!request.signal.aborted && response.ok && data && data.correct_side === expectedSide
             && typeof data.challenge_token === "string" && typeof data.expires_at === "number") {
             const challenge = {
               challenge_token: data.challenge_token,
               expires_at: data.expires_at,
             };
             if (isQuizChallengeFresh(challenge)) {
+              retryAttempt = 0;
               rememberVerifiedDailyGameChallenge(query, expectedSide, accessToken, challenge);
               setAvailability({ key, status: "ready" });
               return;
             }
           }
+          const message = typeof data?.error === "string" ? data.error.toLowerCase() : "";
+          if (response.ok || response.status >= 500 || response.status === 429
+            || (response.status === 409 && !message.includes("played this game today"))) {
+            retry();
+            return;
+          }
           if (!request.signal.aborted) setAvailability({ key, status: "unavailable" });
         })
         .catch(() => {
-          if (!request.signal.aborted) setAvailability({ key, status: "unavailable" });
+          if (!request.signal.aborted) retry();
         });
     };
     const onVisible = () => { if (document.visibilityState === "visible") check(); };
     const onUnavailable = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== query) return;
       controller?.abort();
+      clearRetry();
       setAvailability({ key, status: "unavailable" });
     };
     const onRecheck = (event: Event) => {
@@ -80,6 +103,7 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
     window.addEventListener(DAILY_GAME_RECHECK_EVENT, onRecheck);
     return () => {
       controller?.abort();
+      clearRetry();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pageshow", onVisible);
       window.removeEventListener(DAILY_GAME_UNAVAILABLE_EVENT, onUnavailable);
