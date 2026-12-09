@@ -34,7 +34,7 @@ function HomeSearchLanding() {
             data-onboarding="search-bar"
             className="dd-search-control absolute inset-0 flex h-14 items-center rounded-full border border-stone-300 bg-white pl-4 pr-5 transition-colors focus-within:border-stone-900"
           >
-            <WinkMascot className="wink-mascot--search mascot-wave mr-3 h-8 w-8 shrink-0" />
+            <WinkMascot className="wink-mascot--search wink-mascot--prominent-search mascot-wave mr-3 h-9 w-9 shrink-0" />
             <input
               id="home-landing-search-input"
               type="search"

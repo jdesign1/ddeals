@@ -1267,6 +1267,11 @@ html[data-theme="dark"] .theme-loader-surface {
   height: 32px;
 }
 
+.wink-mascot--prominent-search {
+  width: 36px;
+  height: 36px;
+}
+
 .wink-mascot--evidence-trigger {
   width: 24px;
   height: 24px;
