@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Gamepad2, Heart, X } from "lucide-react";
+import { Bell, Gamepad2, Heart, LoaderCircle, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import LoggedOutAccountCard from "@/components/LoggedOutAccountCard";
 import { getAccountDisplayName } from "@/lib/account-display";
@@ -32,7 +32,7 @@ export default function AppDrawer() {
   const { user, profile, loading, profileLoading, isAnonymousSession } = useAuthStatus();
   const { openAuthSheet, requestOnboardingTour } = useAuthActions();
   const { unreadAlerts } = useNotificationsData();
-  const { canOpenDailyGames } = useNewSpecialsData();
+  const { canOpenDailyGames, dailyGamesPreparing } = useNewSpecialsData();
   const { requestDailyGamesOpen } = useNewSpecialsActions();
   const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
   const { products, catalogueLiveLoaded } = useSearchCatalogue();
@@ -239,19 +239,23 @@ export default function AppDrawer() {
               </span>
               How to use Dodgy Deal
             </button>
-          {canOpenDailyGames && (
+          {(canOpenDailyGames || dailyGamesPreparing) && (
             <button
               type="button"
+              disabled={!canOpenDailyGames}
+              aria-busy={!canOpenDailyGames || undefined}
               onClick={() => {
                 closeDrawer();
                 requestDailyGamesOpen();
               }}
-              aria-label="Today’s games, new unplayed game available"
-              className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left dd-type-control text-fair-800 transition-colors hover:bg-fair-50"
+              aria-label={canOpenDailyGames ? "Today’s games, new unplayed game available" : "Today’s games are preparing"}
+              className={`flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left dd-type-control text-fair-800 transition-colors ${canOpenDailyGames ? "hover:bg-fair-50" : "cursor-wait opacity-80"}`}
             >
               <Gamepad2 className="h-5 w-5 shrink-0 text-fair-700" aria-hidden="true" />
               Today’s games
-              <span className="dd-new-indicator-dot ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
+              {canOpenDailyGames
+                ? <span className="dd-new-indicator-dot ml-auto h-2.5 w-2.5 shrink-0 rounded-full bg-alert-600" aria-hidden="true" />
+                : <LoaderCircle className="ml-auto h-4 w-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />}
             </button>
           )}
           {IOS_SUBSCRIPTIONS_ENABLED && !subscriptionLoading && !isPremium && (

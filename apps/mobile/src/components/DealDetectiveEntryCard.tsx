@@ -1,4 +1,4 @@
-import { ArrowRight, Search, Store } from "lucide-react";
+import { ArrowRight, LoaderCircle, Search, Store } from "lucide-react";
 import type { Ref } from "react";
 
 interface DealDetectiveEntryCardProps {
@@ -12,6 +12,7 @@ interface DealDetectiveEntryCardProps {
   variant?: "detective" | "showdown";
   hideIcon?: boolean;
   notificationLabel?: string;
+  disabled?: boolean;
 }
 
 export default function DealDetectiveEntryCard({
@@ -25,6 +26,7 @@ export default function DealDetectiveEntryCard({
   variant = "detective",
   hideIcon = false,
   notificationLabel,
+  disabled = false,
 }: DealDetectiveEntryCardProps) {
   const isShowdown = variant === "showdown";
   const GameIcon = isShowdown ? Store : Search;
@@ -49,8 +51,10 @@ export default function DealDetectiveEntryCard({
       ref={buttonRef}
       type="button"
       onClick={onClick}
+      disabled={disabled}
+      aria-busy={disabled || undefined}
       aria-label={`${buttonLabel} ${title}${notificationLabel ? `, ${notificationLabel}` : ""}`}
-      className={`group relative flex min-h-[6.25rem] w-full cursor-pointer items-center gap-3 rounded-2xl border px-3.5 py-3 text-left shadow-xs transition-[background-color,box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${accent.card} ${accent.focus} ${className}`}
+      className={`group relative flex min-h-[6.25rem] w-full items-center gap-3 rounded-2xl border px-3.5 py-3 text-left shadow-xs transition-[background-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${disabled ? "cursor-wait opacity-80" : "cursor-pointer hover:-translate-y-0.5 hover:shadow-sm active:translate-y-0"} ${accent.card} ${accent.focus} ${className}`}
     >
       {notificationLabel && (
         <span
@@ -70,7 +74,9 @@ export default function DealDetectiveEntryCard({
       </span>
       <span className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold ${accent.action}`}>
         {buttonLabel}
-        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+        {disabled
+          ? <LoaderCircle className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+          : <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />}
       </span>
     </button>
   );

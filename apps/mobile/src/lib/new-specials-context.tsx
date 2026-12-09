@@ -71,6 +71,7 @@ interface NewSpecialsContextValue {
   showdownCase: SupermarketShowdownCase | null;
   canOpenSupermarketShowdown: boolean;
   canOpenDailyGames: boolean;
+  dailyGamesPreparing: boolean;
   hasPendingDigest: boolean;
   popupEligible: boolean;
   popupShownThisSession: boolean;
@@ -107,6 +108,7 @@ export type NewSpecialsDataContextValue = Pick<
   | "showdownCase"
   | "canOpenSupermarketShowdown"
   | "canOpenDailyGames"
+  | "dailyGamesPreparing"
   | "hasPendingDigest"
   | "popupEligible"
   | "popupShownThisSession"
@@ -324,7 +326,10 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (!scope || !storageReady) return;
+    // Account history is independent of localStorage hydration. Start the
+    // request as soon as auth provides a scope/token so the history lookup can
+    // overlap local case recovery and catalogue rendering.
+    if (!scope) return;
     if (isAnonymousSession || !detectiveAccessToken) {
       setPlayedPairHistoryReady(true);
       setServerDailyGameState({ scope, gameDate: dailyGameDate, gameTypes: [], ready: true });
@@ -369,7 +374,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       controller.abort();
       if (retryTimer.id) window.clearTimeout(retryTimer.id);
     };
-  }, [dailyGameDate, dailyHistoryRetryCount, detectiveAccessToken, isAnonymousSession, scope, storageReady]);
+  }, [dailyGameDate, dailyHistoryRetryCount, detectiveAccessToken, isAnonymousSession, scope]);
 
   useEffect(() => {
     const suppressPopup = () => {
@@ -755,18 +760,18 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     : null;
   const availabilityScope = JSON.stringify([scope, dailyGameDate, cataloguePublicationKey]);
   const gameAccessToken = isAnonymousSession ? null : detectiveAccessToken;
-  const detectiveReady = useDailyGameAvailability(detectiveQuery,
+  const detectiveAvailability = useDailyGameAvailability(detectiveQuery,
     candidateCase?.left.kind === (candidateCase?.questionKind ?? "real") ? "left" : "right", availabilityScope, gameAccessToken);
-  const showdownReady = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope, gameAccessToken);
+  const showdownAvailability = useDailyGameAvailability(showdownQuery, showdownCase?.correctSide ?? "left", availabilityScope, gameAccessToken);
   const canOpenDetectiveCase = Boolean(
-    detectiveReady
+    detectiveAvailability.ready
     && dailyGameValidationReady
     && !detectiveCasePlayedForCurrentPublication
     && !completedDailyGameTypes.has("deal-detective")
     && (detectiveCase || canCreateDetectiveCaseOnDemand),
   );
   const canOpenSupermarketShowdown = Boolean(
-    showdownReady
+    showdownAvailability.ready
     && dailyGameValidationReady
     && accountGameHistoryReady
     && playedPairHistoryReady
@@ -774,6 +779,26 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     && showdownCase,
   );
   const canOpenDailyGames = canOpenDetectiveCase || canOpenSupermarketShowdown;
+  const hasLocallyUnplayedDailyGame = !completedDailyGameTypes.has("deal-detective")
+    || !completedDailyGameTypes.has("supermarket-showdown");
+  const dailyGamesPreparing = Boolean(
+    !canOpenDailyGames
+    && (
+      (hasLocallyUnplayedDailyGame && (loadingProducts || !storageReady || !localDailyGameStateReady))
+      || (candidateCase
+        && !detectiveCasePlayedForCurrentPublication
+        && !completedDailyGameTypes.has("deal-detective")
+        && (detectiveAvailability.loading
+          || !dailyGameValidationReady
+          || (!detectiveCase && (!accountGameHistoryReady || !playedPairHistoryReady))))
+      || (showdownCase
+        && !completedDailyGameTypes.has("supermarket-showdown")
+        && (showdownAvailability.loading
+          || !dailyGameValidationReady
+          || !accountGameHistoryReady
+          || !playedPairHistoryReady))
+    )
+  );
   const availableDetectiveCase = canOpenDetectiveCase ? candidateCase : null;
 
   const markDailyGamePlayed = useCallback((gameType: DailyDetectiveGameType) => {
@@ -953,6 +978,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       showdownCase,
       canOpenSupermarketShowdown,
       canOpenDailyGames,
+      dailyGamesPreparing,
       hasPendingDigest: Boolean(pendingDigest?.total),
       popupEligible,
       popupShownThisSession,
@@ -977,7 +1003,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       markDetectiveCasePlayed,
       markSupermarketShowdownPlayed,
     }),
-    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, detectiveCase, detectiveCaseOpenRequested, dailyGamesOpenRequested, digest, didYouKnowLaunchSeed, launchDecisionReady, markDetectiveCasePlayed, markPopupShown, markReviewed, markSupermarketShowdownPlayed, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, requestDailyGamesOpen, requestDetectiveCaseOpen, requestOpen, requestPreviewOpen, showdownCase],
+    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, detectiveCase, detectiveCaseOpenRequested, dailyGamesOpenRequested, dailyGamesPreparing, digest, didYouKnowLaunchSeed, launchDecisionReady, markDetectiveCasePlayed, markPopupShown, markReviewed, markSupermarketShowdownPlayed, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, requestDailyGamesOpen, requestDetectiveCaseOpen, requestOpen, requestPreviewOpen, showdownCase],
   );
 
   const dataValue = useMemo<NewSpecialsDataContextValue>(
@@ -990,6 +1016,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       showdownCase,
       canOpenSupermarketShowdown,
       canOpenDailyGames,
+      dailyGamesPreparing,
       hasPendingDigest: Boolean(pendingDigest?.total),
       popupEligible,
       popupShownThisSession,
@@ -1002,7 +1029,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       detectiveCaseOpenRequested,
       dailyGamesOpenRequested,
     }),
-    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, dailyGamesOpenRequested, detectiveCase, detectiveCaseOpenRequested, digest, didYouKnowLaunchSeed, launchDecisionReady, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, showdownCase],
+    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, dailyGamesOpenRequested, dailyGamesPreparing, detectiveCase, detectiveCaseOpenRequested, digest, didYouKnowLaunchSeed, launchDecisionReady, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, showdownCase],
   );
 
   const actionsValue = useMemo<NewSpecialsActionsContextValue>(

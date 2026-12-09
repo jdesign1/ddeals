@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { buildCatalogueArtifact, fetchCataloguePublicationInfo, normalizeStoreKey, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
+import { buildCatalogueArtifact, fetchCataloguePublicationInfo, normalizeStoreKey, parseCatalogueArtifact, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
 import { getCommunityDetectiveRank } from "@/lib/community-reputation";
 import { getAuthenticatedAccount, requireAccountsAdmin } from "@/lib/accounts-server";
 import { supabaseConfig } from "@/lib/config";
@@ -30,6 +30,22 @@ interface QuizChallenge {
 
 let catalogueCache: { artifact: CatalogueArtifact; expiresAt: number } | null = null;
 let catalogueLoad: Promise<CatalogueArtifact> | null = null;
+
+function getPublishedCatalogueUrl(): URL | null {
+  const configuredUrl = supabaseConfig.catalogueUrl ?? "/api/catalogue/latest.json";
+  try {
+    const baseUrl = /^https?:\/\//i.test(configuredUrl)
+      ? undefined
+      : process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : undefined;
+    if (!baseUrl && !/^https?:\/\//i.test(configuredUrl)) return null;
+    const url = new URL(configuredUrl, baseUrl);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 function getBearerToken(request: Request): string | null {
   const header = request.headers.get("authorization") ?? "";
@@ -132,10 +148,35 @@ function findCurrentDeal(artifact: CatalogueArtifact, dealKey: unknown): { produ
   return deal && kind ? { product, deal, kind } : null;
 }
 
+async function loadPublishedCatalogue(): Promise<CatalogueArtifact> {
+  const catalogueUrl = getPublishedCatalogueUrl();
+  if (catalogueUrl) {
+    try {
+      const publication = await fetchCataloguePublicationInfo(supabaseConfig);
+      if (publication.sourceUpdatedAt !== null) {
+        // The app already serves this exact publication from an immutable CDN
+        // URL. Reuse that artifact in the quiz function instead of rebuilding
+        // and regrouping the full catalogue from Supabase on a cold instance.
+        catalogueUrl.searchParams.set("publication", String(publication.sourceUpdatedAt));
+        const response = await fetch(catalogueUrl, { cache: "force-cache" });
+        if (response.ok) {
+          const artifact = parseCatalogueArtifact(await response.json());
+          if (artifact.sourceUpdatedAt === publication.sourceUpdatedAt) return artifact;
+        }
+      }
+    } catch {
+      // Fall through to the direct build if the cached publication is not
+      // available. The game's validation must remain available during a CDN
+      // miss or an origin configuration issue.
+    }
+  }
+  return buildCatalogueArtifact(supabaseConfig);
+}
+
 async function getCurrentCatalogue(): Promise<CatalogueArtifact> {
   if (catalogueCache && catalogueCache.expiresAt > Date.now()) return catalogueCache.artifact;
   if (!catalogueLoad) {
-    catalogueLoad = buildCatalogueArtifact(supabaseConfig)
+    catalogueLoad = loadPublishedCatalogue()
       .then((artifact) => {
         catalogueCache = { artifact, expiresAt: Date.now() + 60_000 };
         return artifact;

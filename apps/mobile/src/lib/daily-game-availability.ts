@@ -5,6 +5,11 @@ import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, rememberVerifie
 
 export const DAILY_GAME_UNAVAILABLE_EVENT = "dd-daily-game-unavailable";
 const DAILY_GAME_RECHECK_EVENT = "dd-daily-game-recheck";
+interface DailyGameAvailabilityState {
+  key: string | null;
+  status: "loading" | "ready" | "unavailable";
+}
+
 export function reportDailyGameUnavailable(query: string) {
   forgetVerifiedDailyGameChallenge(query);
   window.dispatchEvent(new CustomEvent(DAILY_GAME_UNAVAILABLE_EVENT, { detail: query }));
@@ -22,9 +27,9 @@ export function recheckDailyGameAvailability(query: string) {
 }
 
 /** Only advertise a case after the server validates this exact pair and answer. */
-export function useDailyGameAvailability(query: string | null, expectedSide: string, scopeKey: string, accessToken: string | null): boolean {
+export function useDailyGameAvailability(query: string | null, expectedSide: string, scopeKey: string, accessToken: string | null): { ready: boolean; loading: boolean } {
   const key = JSON.stringify([query, expectedSide, scopeKey]);
-  const [verifiedKey, setVerifiedKey] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<DailyGameAvailabilityState>({ key: null, status: "unavailable" });
 
   useEffect(() => {
     if (!query) return;
@@ -33,7 +38,7 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
       controller?.abort();
       const request = new AbortController();
       controller = request;
-      setVerifiedKey(null);
+      setAvailability({ key, status: "loading" });
       void fetch(`/api/deal-detective/quiz?${query}`, {
         cache: "no-store",
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
@@ -49,17 +54,21 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
             };
             if (isQuizChallengeFresh(challenge)) {
               rememberVerifiedDailyGameChallenge(query, expectedSide, accessToken, challenge);
-              setVerifiedKey(key);
+              setAvailability({ key, status: "ready" });
+              return;
             }
           }
+          if (!request.signal.aborted) setAvailability({ key, status: "unavailable" });
         })
-        .catch(() => { /* Keep availability off until a later successful check. */ });
+        .catch(() => {
+          if (!request.signal.aborted) setAvailability({ key, status: "unavailable" });
+        });
     };
     const onVisible = () => { if (document.visibilityState === "visible") check(); };
     const onUnavailable = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== query) return;
       controller?.abort();
-      setVerifiedKey(null);
+      setAvailability({ key, status: "unavailable" });
     };
     const onRecheck = (event: Event) => {
       if ((event as CustomEvent<string>).detail === query) check();
@@ -78,5 +87,8 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
     };
   }, [query, expectedSide, key, accessToken]);
 
-  return query !== null && verifiedKey === key;
+  return {
+    ready: query !== null && availability.key === key && availability.status === "ready",
+    loading: query !== null && (availability.key !== key || availability.status === "loading"),
+  };
 }

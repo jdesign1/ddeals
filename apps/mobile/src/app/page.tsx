@@ -687,6 +687,7 @@ export default function HomePage() {
   const {
     digest,
     canOpenDailyGames,
+    dailyGamesPreparing,
     popupEligible,
     popupShownThisSession,
     popupSuppressedUntilHomeExit,
@@ -1339,7 +1340,7 @@ export default function HomePage() {
               onDismiss={dismissHomeVisitSummary}
             />
           )}
-          {dealFilter === "all" && canOpenDailyGames && (
+          {dealFilter === "all" && (canOpenDailyGames || dailyGamesPreparing) && (
             <section
               className="flex flex-col gap-3 bg-stone-50 px-5 py-4"
               aria-labelledby="home-detective-test-title"
@@ -1350,10 +1351,11 @@ export default function HomePage() {
               <DealDetectiveEntryCard
                 onClick={requestDailyGamesOpen}
                 title="Today’s games"
-                description="Your daily deal-spotting games"
-                buttonLabel="Play"
+                description={canOpenDailyGames ? "Your daily deal-spotting games" : "Preparing today’s games…"}
+                buttonLabel={canOpenDailyGames ? "Play" : "Loading"}
                 hideIcon
-                notificationLabel="New daily game available"
+                disabled={!canOpenDailyGames}
+                notificationLabel={canOpenDailyGames ? "New daily game available" : undefined}
               />
             </section>
           )}
