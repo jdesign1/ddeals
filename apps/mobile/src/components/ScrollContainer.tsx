@@ -6,7 +6,7 @@ import { LayoutGroup, motion } from "motion/react";
 import AppHeader from "@/components/AppHeader";
 import BackToTopButton from "@/components/BackToTopButton";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
-import { useSearchShell } from "@/lib/search-context";
+import { useSearchNavigation, useSearchShell } from "@/lib/search-context";
 import { markNavigationCommit, markNavigationFirstFrame } from "@/lib/navigation-performance";
 import {
   isNearScrollBottom,
@@ -54,6 +54,7 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const hasBottomNav = !pathname.startsWith("/deal/") && pathname !== "/settings" && pathname !== "/subscribe" && !CONTACT_ROUTES.includes(pathname);
   const { refreshCatalogue, dealFilter } = useSearchShell();
+  const { isActive: isSearchActive } = useSearchNavigation();
   const { isOpen: isDrawerOpen } = useNavigationDrawer();
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartXRef = useRef<number | null>(null);
@@ -463,7 +464,7 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
       // Explicitly reserve vertical gestures for this scroll surface. This
       // keeps a drag that starts on a tappable product card from being
       // interpreted as card interaction instead of page scrolling.
-      className={`app-drawer-shiftable mobile-scroll-surface page-paper-surface relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain transition-[background-color] duration-300 ease-out ${isDrawerOpen ? "is-drawer-open" : ""} ${
+      className={`app-drawer-shiftable mobile-scroll-surface page-paper-surface relative min-h-0 flex-1 ${isSearchActive ? "overflow-y-hidden" : "overflow-y-auto"} overscroll-y-contain transition-[background-color] duration-300 ease-out ${isDrawerOpen ? "is-drawer-open" : ""} ${
         pathname === "/" ? checkDealsSearchBackground : ""
       }`}
       data-check-deals-return={isReturningToCheckDeals ? "true" : undefined}
