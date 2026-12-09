@@ -20,6 +20,7 @@ import {
 import ProductListCard from "@/components/ProductListCard";
 import BrandSearchTile from "@/components/BrandSearchTile";
 import CategorySearchTile from "@/components/CategorySearchTile";
+import QuickCategoryPills from "@/components/QuickCategoryPills";
 import LoadingMascot from "@/components/LoadingMascot";
 import BackToTopButton from "@/components/BackToTopButton";
 import ErrorState from "@/components/ErrorState";
@@ -76,10 +77,10 @@ const SEARCH_EMPTY_STATE_HELP = "Try widening your filters above to see more dea
 /**
  * Full-screen search overlay — ported from Prototype/index.html's
  * `SearchTab`, specifically its `isSearchActive` render branch (lines
- * ~2416-2871: the persistent full-screen bar, the pre-3-character
- * "Popular specials now" / "Dodgy deals now" browse view with its own
- * store/category/sort controls, and the post-3-character "Results for
- * '...'" list with the same controls). Opens as soon as the search bar (or
+ * ~2416-2871: the persistent full-screen bar, an empty-query quick-category
+ * landing for direct search entry, the explicitly requested pre-query browse
+ * view with its own store/category/sort controls, and the post-3-character
+ * "Results for '...'" list with the same controls). Opens as soon as the search bar (or
  * the global search icon in AppHeader) is focused/tapped on ANY screen, not
  * just Home — see `lib/search-context.tsx`.
  *
@@ -338,6 +339,7 @@ export default function FullScreenSearch() {
     newSpecialDealKeys,
     searchSortOverride,
     searchCategoryOverride,
+    searchCategoryIntentOverride,
     searchBrandOverride,
   } = useSearchOverlay();
   const { markReviewed } = useNewSpecialsActions();
@@ -505,6 +507,7 @@ export default function FullScreenSearch() {
   const [popularSortBy, setPopularSortBy] = useState<PopularSortBy>(() => getDefaultDealSort(dealFilter));
   const [popularCategoryFilter, setPopularCategoryFilter] = useState<string[]>([]);
   const [sessionNewSpecialDealKeys, setSessionNewSpecialDealKeys] = useState<string[] | null>(null);
+  const [hasUserTypedInSession, setHasUserTypedInSession] = useState(false);
   const [activeBrandKey, setActiveBrandKey] = useState<string | null>(null);
   const [activeCategoryIntentId, setActiveCategoryIntentId] = useState<string | null>(null);
   const fullSearchInputRef = useRef<HTMLInputElement>(null);
@@ -516,6 +519,7 @@ export default function FullScreenSearch() {
   if (isOpen !== lastSearchOpen) {
     setLastSearchOpen(isOpen);
     if (isOpen && !preserveSearchStateOnOpen) {
+      setHasUserTypedInSession(false);
       const freshNewDealKeys = newSpecialsSearchMode === "keys"
         ? newSpecialDealKeys
         : null;
@@ -527,8 +531,9 @@ export default function FullScreenSearch() {
       setPopularCategoryFilter(initialCategoryFilter);
       setResultsCategoryFilter(initialCategoryFilter);
       setActiveBrandKey(searchBrandOverride);
-      setActiveCategoryIntentId(null);
+      setActiveCategoryIntentId(searchCategoryIntentOverride);
     } else if (!isOpen) {
+      if (!returnToSearch) setHasUserTypedInSession(false);
       setSessionNewSpecialDealKeys(null);
       // A deal-card navigation temporarily hides this overlay before the
       // router lands on the deal page. Keep the brand scope for the matching
@@ -702,6 +707,13 @@ export default function FullScreenSearch() {
     () => (sessionNewSpecialDealKeys?.length ? new Set(sessionNewSpecialDealKeys) : null),
     [sessionNewSpecialDealKeys],
   );
+  const hasExplicitBrowseScope = (!focusSearchOnOpen && !hasUserTypedInSession)
+    || activeBrandKey !== null
+    || activeCategoryIntent !== null
+    || newSpecialDealKeySet !== null
+    || popularCategoryFilter.length > 0;
+  const shouldShowPopularBrowseResults = trimmedQuery.length === 0 && hasExplicitBrowseScope;
+  const shouldShowQuickCategoryLanding = trimmedQuery.length === 0 && !shouldShowPopularBrowseResults;
   // Exact-key searches can also come from discovery cards. Only the explicit
   // New to you entry point should show unread labels/badges or mark the batch
   // reviewed; other exact scopes should behave like ordinary filtered search.
@@ -709,9 +721,10 @@ export default function FullScreenSearch() {
   const showNewToYouTab = isNewToYouMode;
 
   // Popular specials -- the same filtered, cheapest deal per product used by
-  // Check Deals. Shown before the user has typed 3+ characters.
+  // Check Deals. Shown before a query only for explicit browse entries or an
+  // active category/brand scope; direct search entry shows quick categories.
   const popularSpecials = useMemo<PopularEntry[]>(() => {
-    if (!shouldRenderOverlay || deferredTrimmedQuery.length >= 3) return EMPTY_POPULAR_ENTRIES;
+    if (!shouldRenderOverlay || !shouldShowPopularBrowseResults) return EMPTY_POPULAR_ENTRIES;
     const out: PopularEntry[] = [];
     for (const product of products) {
       if (activeCategoryIntent && !productMatchesCategoryBrowseIntent(product, activeCategoryIntent)) continue;
@@ -727,7 +740,7 @@ export default function FullScreenSearch() {
       out.push({ product, bestDeal });
     }
     return out;
-  }, [activeBrandKey, activeCategoryIntent, products, selectedStores, dealFilter, newSpecialDealKeySet, shouldRenderOverlay, deferredTrimmedQuery]);
+  }, [activeBrandKey, activeCategoryIntent, products, selectedStores, dealFilter, newSpecialDealKeySet, shouldRenderOverlay, shouldShowPopularBrowseResults]);
 
   const popularCategoryFilterSet = useMemo(() => new Set(popularCategoryFilter), [popularCategoryFilter]);
   const sortedPopularSpecials = useMemo(() => {
@@ -935,6 +948,7 @@ export default function FullScreenSearch() {
   const handleQueryChange = useCallback((value: string) => {
     setQuery(value);
     if (value.trim()) {
+      setHasUserTypedInSession(true);
       if (activeBrandKey) setActiveBrandKey(null);
       if (activeCategoryIntentId) setActiveCategoryIntentId(null);
     }
@@ -1303,7 +1317,7 @@ export default function FullScreenSearch() {
               // non-sticky sibling instead keep the same visual gaps
               // without ever putting margin on the sticky element itself.
               <div>
-                {query.length > 0 && (
+                {trimmedQuery.length > 0 && (
                   <div className="mb-8 space-y-1.5 py-4 text-center">
                     <Image src="/logo.svg" alt="" width={40} height={40} className="theme-logo mascot-wave mx-auto h-10 w-10" />
                     <p className="dd-type-meta text-stone-500">Keep typing...</p>
@@ -1311,6 +1325,8 @@ export default function FullScreenSearch() {
                   </div>
                 )}
 
+                {shouldShowPopularBrowseResults && (
+                  <>
                 {/* Tab track + StorePill row wrapped together and pinned
                     (2026-08-17, per Jay's scroll show/hide ask, see
                     `isToolbarVisible`'s own comment above; corrected same
@@ -1561,6 +1577,17 @@ export default function FullScreenSearch() {
                       {getSearchEmptyStateTitle(dealFilter)}
                     </p>
                     <p className="dd-type-secondary mt-1 text-stone-500">{SEARCH_EMPTY_STATE_HELP}</p>
+                  </div>
+                )}
+                  </>
+                )}
+
+                {shouldShowQuickCategoryLanding && (
+                  <div className="pt-4">
+                    <p className="dd-type-secondary text-center text-stone-500">
+                      Search current specials or browse a popular category.
+                    </p>
+                    <QuickCategoryPills onSelect={handleCategoryBrowseSelect} className="mt-4" />
                   </div>
                 )}
               </div>

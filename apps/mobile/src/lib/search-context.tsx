@@ -95,6 +95,7 @@ interface SearchContextValue {
       dealKeys?: string[];
       sortBy?: CheckDealsSortBy;
       category?: string;
+      categoryIntentId?: string;
       brandKey?: string;
       showNewToYouTab?: boolean;
       preserveSelectedStores?: boolean;
@@ -116,6 +117,8 @@ interface SearchContextValue {
   searchSortOverride: CheckDealsSortBy | null;
   /** Optional category used only for the next fresh search opening. */
   searchCategoryOverride: string | null;
+  /** Optional curated category browse intent used only for the next opening. */
+  searchCategoryIntentOverride: string | null;
   /** Optional exact brand used only for the next fresh search opening. */
   searchBrandOverride: string | null;
   /** Back arrow / dedicated close button -- clears the query AND exits,
@@ -196,6 +199,7 @@ export interface SearchOverlayContextValue {
   newSpecialsShowTab: boolean;
   searchSortOverride: CheckDealsSortBy | null;
   searchCategoryOverride: string | null;
+  searchCategoryIntentOverride: string | null;
   searchBrandOverride: string | null;
   clearNewSpecialsFilter: () => void;
   pauseForDealNavigation: (productId: string, store: string) => void;
@@ -290,6 +294,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [cataloguePublicationComplete, setCataloguePublicationComplete] = useState(false);
   const [searchSortOverride, setSearchSortOverride] = useState<CheckDealsSortBy | null>(null);
   const [searchCategoryOverride, setSearchCategoryOverride] = useState<string | null>(null);
+  const [searchCategoryIntentOverride, setSearchCategoryIntentOverride] = useState<string | null>(null);
   const [searchBrandOverride, setSearchBrandOverride] = useState<string | null>(null);
   const [returnToSearch, setReturnToSearch] = useState<PendingDealReturn | null>(null);
   const [preserveSearchStateOnOpen, setPreserveSearchStateOnOpen] = useState(false);
@@ -354,6 +359,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setNewSpecialsShowTab(false);
     setSearchSortOverride(null);
     setSearchCategoryOverride(null);
+    setSearchCategoryIntentOverride(null);
     setSearchBrandOverride(null);
     setPreserveSearchStateOnOpen(false);
     setFocusSearchOnOpen(true);
@@ -370,6 +376,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setNewSpecialDealKeys(hasDealKeys ? options?.dealKeys ?? null : null);
     setSearchSortOverride(options?.sortBy ?? null);
     setSearchCategoryOverride(options?.category ?? null);
+    setSearchCategoryIntentOverride(options?.categoryIntentId ?? null);
     setSearchBrandOverride(options?.brandKey ?? null);
     // The digest count spans every supermarket. Reset a previous search
     // preference here so its "View all" promise cannot land on a
@@ -387,6 +394,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setNewSpecialsShowTab(false);
     setSearchSortOverride(null);
     setSearchCategoryOverride(null);
+    setSearchCategoryIntentOverride(null);
     setSearchBrandOverride(null);
     setSelectedStores(["all"]);
     setDealFilter("all");
@@ -623,6 +631,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       cataloguePublicationComplete,
       searchSortOverride,
       searchCategoryOverride,
+      searchCategoryIntentOverride,
       searchBrandOverride,
       query,
       setQuery,
@@ -645,7 +654,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       openScanner,
       closeScanner,
     }),
-    [products, loadingProducts, catalogueLiveLoaded, error, selectedStores, toggleStore, dealFilter, query, isActive, hasOpenedSearch, focusSearchOnOpen, newSpecialDealKeys, newSpecialsSearchMode, newSpecialsShowTab, cataloguePublicationKey, cataloguePublicationComplete, searchSortOverride, searchCategoryOverride, searchBrandOverride, returnToSearch, preserveSearchStateOnOpen, isScannerOpen, hasOpenedScanner, retry, refreshCatalogue, openSearch, openSearchForFilter, clearNewSpecialsFilter, closeSearch, pauseForDealNavigation, finishDealNavigation, resumeAfterDealBack, openScanner, closeScanner]
+    [products, loadingProducts, catalogueLiveLoaded, error, selectedStores, toggleStore, dealFilter, query, isActive, hasOpenedSearch, focusSearchOnOpen, newSpecialDealKeys, newSpecialsSearchMode, newSpecialsShowTab, cataloguePublicationKey, cataloguePublicationComplete, searchSortOverride, searchCategoryOverride, searchCategoryIntentOverride, searchBrandOverride, returnToSearch, preserveSearchStateOnOpen, isScannerOpen, hasOpenedScanner, retry, refreshCatalogue, openSearch, openSearchForFilter, clearNewSpecialsFilter, closeSearch, pauseForDealNavigation, finishDealNavigation, resumeAfterDealBack, openScanner, closeScanner]
   );
 
   const catalogueValue = useMemo<SearchCatalogueContextValue>(
@@ -678,6 +687,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       newSpecialsShowTab,
       searchSortOverride,
       searchCategoryOverride,
+      searchCategoryIntentOverride,
       searchBrandOverride,
       clearNewSpecialsFilter,
       pauseForDealNavigation,
@@ -694,6 +704,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       pauseForDealNavigation,
       preserveSearchStateOnOpen,
       searchCategoryOverride,
+      searchCategoryIntentOverride,
       searchBrandOverride,
       searchSortOverride,
     ],

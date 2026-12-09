@@ -306,6 +306,14 @@ const CATEGORY_INTENTS: CategoryBrowseIntent[] = [
   },
 ];
 
+/** Small, common-grocery shortcut set shared by Home and the empty search
+ * state. The full intent list remains available through text suggestions. */
+const QUICK_CATEGORY_BROWSE_INTENT_IDS = ["milk", "butter", "coffee", "bread", "eggs"] as const;
+
+export const QUICK_CATEGORY_BROWSE_INTENTS: CategoryBrowseIntent[] = QUICK_CATEGORY_BROWSE_INTENT_IDS
+  .map((id) => CATEGORY_INTENTS.find((intent) => intent.id === id))
+  .filter((intent): intent is CategoryBrowseIntent => intent !== undefined);
+
 const MIN_CATEGORY_PRODUCTS = 4;
 const MIN_CATEGORY_SUPERMARKETS = 2;
 

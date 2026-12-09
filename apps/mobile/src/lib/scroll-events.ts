@@ -1,10 +1,32 @@
 export const CHECK_DEALS_HEADER_SCROLL_EVENT = "dodgey-deals:check-deals-header-scroll";
 export const CHECK_DEALS_SCROLL_POSITION_EVENT = "dodgey-deals:check-deals-scroll-position";
 export const CHECK_DEALS_SCROLL_TO_TOP_EVENT = "dodgey-deals:check-deals-scroll-to-top";
+export const HOME_SEARCH_DOCK_EVENT = "dodgey-deals:home-search-dock";
 export const STICKY_BOTTOM_BOUNCE_GUARD_PX = 24;
 
 let settingsScrollTop = 0;
 let pendingCheckDealsScrollToTop = false;
+let homeSearchDocked = false;
+
+/** Share the Home search bar's dock state between its landing and nav views. */
+export function publishHomeSearchDocked(docked: boolean): void {
+  if (typeof window === "undefined" || homeSearchDocked === docked) return;
+  homeSearchDocked = docked;
+  window.dispatchEvent(new CustomEvent<boolean>(HOME_SEARCH_DOCK_EVENT, { detail: docked }));
+}
+
+export function subscribeToHomeSearchDocked(onChange: (docked: boolean) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+
+  const handleChange = (event: Event) => {
+    const docked = (event as CustomEvent<boolean>).detail;
+    if (typeof docked === "boolean") onChange(docked);
+  };
+
+  window.addEventListener(HOME_SEARCH_DOCK_EVENT, handleChange);
+  onChange(homeSearchDocked);
+  return () => window.removeEventListener(HOME_SEARCH_DOCK_EVENT, handleChange);
+}
 
 /** Capture Settings' custom scroll surface before App Router can reset it. */
 export function captureSettingsScrollPosition(): void {

@@ -12,7 +12,10 @@ import { getAccountDisplayName } from "@/lib/account-display";
 import { useHeaderOverride } from "@/lib/header-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
-import { subscribeToCheckDealsHeaderVisibility } from "@/lib/scroll-events";
+import {
+  publishHomeSearchDocked,
+  subscribeToCheckDealsHeaderVisibility,
+} from "@/lib/scroll-events";
 import { useSearchCatalogue, useSearchInput } from "@/lib/search-context";
 import { WATCHLIST_SHARE_EVENT } from "@/lib/watchlist-events";
 import type { DealFilter } from "@/lib/deal-filters";
@@ -48,7 +51,7 @@ export default function AppHeader({
   const isLoggedOut = !authLoading && (!user || isAnonymousSession);
   const { override } = useHeaderOverride();
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
-  const { query, setQuery, openSearch, openSearchForFilter } = useSearchInput();
+  const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
   const { loadingProducts, cataloguePublicationComplete } = useSearchCatalogue();
   const {
     digest,
@@ -77,6 +80,7 @@ export default function AppHeader({
     markSupermarketShowdownPlayed,
   } = useNewSpecialsActions();
   const [isHiddenOnCheckDeals, setIsHiddenOnCheckDeals] = useState(false);
+  const [isHomeSearchDocked, setIsHomeSearchDocked] = useState(false);
   const [isLaunchSplashFinished, setIsLaunchSplashFinished] = useState(false);
   const [isNewSpecialsModalOpen, setIsNewSpecialsModalOpen] = useState(false);
   const [newSpecialsModalSummary, setNewSpecialsModalSummary] = useState<NewSpecialsSummary | null>(null);
@@ -93,6 +97,53 @@ export default function AppHeader({
   }, []);
 
   useEffect(() => subscribeToCheckDealsHeaderVisibility(setIsHiddenOnCheckDeals), []);
+
+  useEffect(() => {
+    const setDocked = (docked: boolean) => {
+      setIsHomeSearchDocked(docked);
+      publishHomeSearchDocked(docked);
+    };
+
+    if (pathname !== "/" || isSearchActive) {
+      setDocked(false);
+      return;
+    }
+
+    const searchTarget = document.querySelector<HTMLElement>("[data-home-search-dock-target]");
+    const scrollRoot = searchTarget?.closest<HTMLElement>(".mobile-scroll-surface");
+    if (!searchTarget || !scrollRoot) {
+      setDocked(false);
+      return;
+    }
+
+    if (typeof IntersectionObserver === "undefined") {
+      const syncFromScroll = () => {
+        const rootRect = scrollRoot.getBoundingClientRect();
+        const headerHeight = scrollRoot.querySelector<HTMLElement>(".app-header-shell")?.offsetHeight ?? 64;
+        const targetRect = searchTarget.getBoundingClientRect();
+        const visibleHeight = Math.max(0, Math.min(targetRect.bottom, rootRect.bottom) - Math.max(targetRect.top, rootRect.top + headerHeight));
+        const visibleRatio = targetRect.height > 0 ? visibleHeight / targetRect.height : 1;
+        if (visibleRatio <= 0.05) setDocked(true);
+        else if (visibleRatio >= 0.95) setDocked(false);
+      };
+      scrollRoot.addEventListener("scroll", syncFromScroll, { passive: true });
+      syncFromScroll();
+      return () => scrollRoot.removeEventListener("scroll", syncFromScroll);
+    }
+
+    const headerHeight = scrollRoot.querySelector<HTMLElement>(".app-header-shell")?.offsetHeight ?? 64;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      if (entry.intersectionRatio <= 0.05) setDocked(true);
+      else if (entry.intersectionRatio >= 0.95) setDocked(false);
+    }, {
+      root: scrollRoot,
+      rootMargin: `-${headerHeight}px 0px 0px 0px`,
+      threshold: [0, 0.05, 0.95, 1],
+    });
+    observer.observe(searchTarget);
+    return () => observer.disconnect();
+  }, [isSearchActive, pathname]);
 
   useEffect(() => {
     if (!canOpenDailyGames && !dailyGamesPreparing) return;
@@ -187,6 +238,44 @@ export default function AppHeader({
     openSearchForFilter(filter, { focus: false, dealKeys });
   }, [openSearchForFilter]);
 
+  const isHomeRoute = pathname === "/";
+  const isHomeLandingHeader = isHomeRoute && !isHomeSearchDocked;
+  const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
+  const searchControl = (
+    <label data-onboarding="search-bar" className="dd-search-control flex h-11 min-w-0 flex-1 items-center rounded-full border border-stone-300 bg-white px-4 text-left transition-colors focus-within:border-stone-900">
+      <WinkMascot className="wink-mascot--search mascot-wave mr-3" />
+      <input
+        id="global-search-input"
+        type="search"
+        value={query}
+        onChange={(event) => {
+          const value = event.target.value;
+          setQuery(value);
+          if (value.length > 0) openSearch();
+        }}
+        onFocus={openSearch}
+        aria-label="Search specials"
+        placeholder="Search specials"
+        className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-700 placeholder:text-stone-400 focus:outline-none"
+        enterKeyHint="search"
+      />
+    </label>
+  );
+  const profileButton = (
+    <button type="button" id="global-header-menu-btn" aria-label={user && !isAnonymousSession ? "Open profile menu" : "Open menu"} aria-controls="global-navigation-drawer" aria-expanded={isDrawerOpen} onClick={toggleDrawer} className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${user && !isLoggedOut ? "border-fair-600 bg-fair-600 text-white hover:bg-fair-700" : isLoggedOut ? "border-ink-900 bg-ink-900 text-white hover:bg-ink-900" : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"}`}>
+      {user && !isLoggedOut ? (
+        profileAvatarLoading
+          ? <span className="h-4 w-4 animate-pulse rounded-full bg-white/60" aria-hidden="true" />
+          : <span className="text-base font-bold text-white" aria-hidden="true">{avatarInitial}</span>
+      ) : (
+        <Menu className="h-5 w-5" aria-hidden="true" />
+      )}
+      {isLoggedOut && (
+        <span className="dd-new-indicator-dot absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-alert-600" aria-hidden="true" />
+      )}
+    </button>
+  );
+
   return (
     <>
       <div
@@ -219,37 +308,23 @@ export default function AppHeader({
               )}
             </>
           ) : (
-            <div aria-hidden={refreshStatus !== null} className="flex min-w-0 flex-1 items-center gap-2.5">
-              <button type="button" id="global-header-menu-btn" aria-label={user && !isAnonymousSession ? "Open profile menu" : "Open menu"} aria-controls="global-navigation-drawer" aria-expanded={isDrawerOpen} onClick={toggleDrawer} className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${user && !isLoggedOut ? "border-fair-600 bg-fair-600 text-white hover:bg-fair-700" : isLoggedOut ? "border-ink-900 bg-ink-900 text-white hover:bg-ink-900" : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"}`}>
-                {user && !isLoggedOut ? (
-                  profileAvatarLoading
-                    ? <span className="h-4 w-4 animate-pulse rounded-full bg-white/60" aria-hidden="true" />
-                    : <span className="text-base font-bold text-white" aria-hidden="true">{avatarInitial}</span>
-                ) : (
-                  <Menu className="h-5 w-5" aria-hidden="true" />
+            <div aria-hidden={refreshStatus !== null} className={`flex min-w-0 items-center gap-2.5 ${isHomeLandingHeader ? "w-full justify-end" : "flex-1"}`}>
+              <AnimatePresence initial={false}>
+                {isDockedHomeHeader && (
+                  <motion.div
+                    key="home-docked-search"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className="min-w-0 flex-1"
+                  >
+                    {searchControl}
+                  </motion.div>
                 )}
-                {isLoggedOut && (
-                  <span className="dd-new-indicator-dot absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-alert-600" aria-hidden="true" />
-                )}
-              </button>
-              <label data-onboarding="search-bar" className="dd-search-control flex h-11 min-w-0 flex-1 items-center rounded-full border border-stone-300 bg-white px-4 text-left transition-colors focus-within:border-stone-900">
-                <WinkMascot className="wink-mascot--search mascot-wave mr-3" />
-                <input
-                  id="global-search-input"
-                  type="search"
-                  value={query}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setQuery(value);
-                    if (value.length > 0) openSearch();
-                  }}
-                  onFocus={openSearch}
-                  aria-label="Search specials"
-                  placeholder="Search specials"
-                  className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-700 placeholder:text-stone-400 focus:outline-none"
-                  enterKeyHint="search"
-                />
-              </label>
+              </AnimatePresence>
+              {profileButton}
+              {!isHomeRoute && searchControl}
               {isWatchlist && (
                 <button
                   type="button"

@@ -24,6 +24,7 @@ import BrandRail from "@/components/BrandRail";
 import DealDetectiveEntryCard from "@/components/DealDetectiveEntryCard";
 import HomeVisitSummaryCard, { type HomeVisitSummaryCategory } from "@/components/HomeVisitSummaryCard";
 import LoggedOutAccountCard from "@/components/LoggedOutAccountCard";
+import HomeSearchLanding from "@/components/HomeSearchLanding";
 import DismissWorthAnotherLookSheet from "@/components/DismissWorthAnotherLookSheet";
 import CategoryInterestsSheet from "@/components/CategoryInterestsSheet";
 import { useSearchBrowse, useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
@@ -1254,6 +1255,12 @@ export default function HomePage() {
       <main
           className={`flex flex-col gap-0 pb-6 transition-[background-color] duration-300 ease-out ${dealFilterTintClass || "bg-stone-100"} ${!loadingProducts && !error ? "check-deals-page-enter" : ""}`}
         >
+      {/* Start Home with the prominent search and quick-category choices.
+          The live retailer summary follows immediately so deal content still
+          peeks below the landing controls on the first screen. AppHeader
+          reveals the compact docked search once this field scrolls beneath
+          the profile row. */}
+      {!isSearchActive && <HomeSearchLanding />}
       {!isSearchActive && !loadingProducts && !error && (
         <CheckDealsSummary
           counts={currentSpecialCounts}
@@ -1263,35 +1270,6 @@ export default function HomePage() {
           onOpenBeltOrder={handleOpenBeltOrder}
         />
       )}
-      {/* Ported from Prototype/index.html's SearchTab persistent header +
-          `renderSearchBar` (see project.md's "Dodgy Deal · Mobile UI Kit"
-          restyle session).
-          The shared search bar moved to `components/SearchBar.tsx`
-          (2026-08-11, per Jay's ask to reuse "the same component" at the top
-          of `/lists`, `/history`, `/me` too). On Check Deals it is mounted by
-          `ScrollContainer.tsx` beside the global nav so it shares the exact
-          scrolling element used by the sticky behavior; this page owns the
-          toolbar and results content below it.
-          The mascot-logo + "Spot if today's deals are dodgy" tagline row
-          that used to sit above this bar was removed 2026-08-12, per Jay's
-          ask, now that the mascot logo lives in the global `AppHeader` nav
-          bar instead (top-left, every screen) -- see that component's own
-          doc comment. */}
-      {/* `variant="shadow"` added 2026-08-20, per Jay: "Check deals page -
-          remove the stroke border from the normal state search bar." --
-          `SearchBar.tsx`'s two variants differ in exactly one thing
-          relevant here: the pill's own at-rest border (`border-stone-300`
-          for "default", `border-transparent` for "shadow"; both still gain
-          `focus-within:border-stone-900` either way, so tapping in still
-          shows the same black focus outline as before). `blurred` already
-          overrides this component's STICKY WRAPPER background regardless
-          of `variant` (see `SearchBar.tsx`'s own ternary), so adding
-          `variant="shadow"` here only drops the pill's own grey stroke at
-          rest -- it doesn't change Home's already-correct transparent/blur
-          wrapper from the 2026-08-14 ask. Reusing "shadow" here rather
-          than adding a 3rd variant/new prop just for the border -- no page
-          needs the two concerns (wrapper fill vs. pill border) decoupled
-          today. */}
       {/* Store filter pills -- ported from Prototype/index.html's global
           supermarket filter. `StorePill` (extracted 2026-08-09) is the same
           component the full-screen search overlay's own store pills now
