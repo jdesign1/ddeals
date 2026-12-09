@@ -63,6 +63,7 @@ import {
   findCategoryBrowseIntent,
   findCategoryBrowseSuggestion,
   getCategoryBrowseMatchStrength,
+  productNameOrBrandHasToken,
   productMatchesCategoryBrowseIntent,
   type CategoryBrowseSummary,
 } from "@/lib/category-browse";
@@ -849,6 +850,9 @@ export default function FullScreenSearch() {
     const matched: Array<SearchResultEntry & { bestPrice: number }> = [];
 
     for (const product of products) {
+      if (categorySuggestion?.id === "milk"
+        && !productMatchesCategoryBrowseIntent(product, categorySuggestion)
+        && !productNameOrBrandHasToken(product, "milk")) continue;
       if (activeCategoryIntent && !productMatchesCategoryBrowseIntent(product, activeCategoryIntent)) continue;
       if (activeBrandKey && !brandMatchesProduct(product, activeBrandKey)) continue;
       if (!productMatchesSearch(product, deferredTrimmedQuery)) continue;

@@ -61,18 +61,107 @@ function hasAnyPhrase(value: string, phrases: string[]): boolean {
   return phrases.some((phrase) => value.includes(phrase));
 }
 
+const PRIMARY_MILK_CATEGORY_SEGMENTS = new Set([
+  "milk",
+  "fresh milk",
+  "standard milk",
+  "whole milk",
+  "full cream milk",
+  "trim milk",
+  "trim light milk",
+  "long life milk",
+  "enriched milk",
+  "dairy lactose free milk",
+  "uht milk milk powder",
+  "uht milk cream",
+]);
+
+const FLAVOURED_MILK_CATEGORY_SEGMENTS = new Set([
+  "flavoured milk",
+  "flavored milk",
+  "flavoured milk iced coffee",
+  "flavored milk iced coffee",
+]);
+
+const ALTERNATIVE_MILK_CATEGORY_SEGMENTS = new Set([
+  "dairy free milk",
+  "oat rice milk",
+  "nut milk",
+  "soy milk",
+  "nut seed milk",
+  "rice oat milk",
+  "long life dairy free milk",
+]);
+const ALTERNATIVE_MILK_NAME_TOKENS = new Set(["coconut", "almond", "oat", "soy", "rice"]);
+
+function milkCategoryMatchStrength(product: ProductCard): number {
+  const segments = categorySegments(product);
+  const name = normalize(product.name);
+  const topLevelCategory = segments[0] ?? "";
+  const leafCategory = segments.at(-1) ?? "";
+  const hasMilkName = nameHasToken(product, "milk");
+  const hasAlternativeMilkName = name.split(" ").some((token) => ALTERNATIVE_MILK_NAME_TOKENS.has(token));
+
+  // Keep milk-named items from baby formula, pet food, powder and canned
+  // cooking-ingredient categories out of the drink-milk shortcut.
+  if (segments.some((segment) => /\b(pet|cats|dogs|baby|toddler|infant|formula)\b/.test(segment))) return 0;
+  if (hasMilkName && nameHasToken(product, "powder")) return 0;
+  if (hasAnyPhrase(name, [
+    "milk powder",
+    "powdered milk",
+    "toddler milk",
+    "infant formula",
+    "baby formula",
+    "condensed milk",
+    "evaporated milk",
+    "hot chocolate",
+    "milkshake syrup",
+    "milk drink mix",
+  ])) return 0;
+  if (segments.some((segment) => [
+    "coconut cream milk",
+    "coconut milk cream",
+    "condensed milk reduced cream",
+    "powdered milk",
+  ].includes(segment))) return 0;
+
+  if (PRIMARY_MILK_CATEGORY_SEGMENTS.has(leafCategory)) {
+    if (!hasMilkName) return 0;
+    // Combined retailer nodes contain adjacent products such as UHT milk and
+    // milk powder; the product title tells us which kind this listing is.
+    if (hasAnyPhrase(name, ["milk chocolate", "dairy milk"])) return 0;
+    if (hasAlternativeMilkName) return 2.5;
+    return 4;
+  }
+
+  if (FLAVOURED_MILK_CATEGORY_SEGMENTS.has(leafCategory)) {
+    if (!hasMilkName && !["flavoured milk", "flavored milk"].includes(leafCategory)) return 0;
+    return hasAlternativeMilkName ? 2.5 : 3;
+  }
+
+  if (ALTERNATIVE_MILK_CATEGORY_SEGMENTS.has(leafCategory) || segments.includes("long life dairy free milk")) {
+    return hasMilkName ? 2.5 : 0;
+  }
+
+  // Some retailer feeds only provide the Fridge & Deli root category. Keep
+  // those plausible milk listings, but put them below explicitly categorised
+  // milk products. Do not use this fallback for tea, chocolate, pantry or pet
+  // products whose taxonomy merely mentions milk.
+  if (topLevelCategory.startsWith("fridge") && hasMilkName) {
+    if (hasAnyPhrase(name, ["milk chocolate", "dairy milk", "coconut milk", "milkshake syrup"])) return 0;
+    return 2;
+  }
+
+  return 0;
+}
+
 const CATEGORY_INTENTS: CategoryBrowseIntent[] = [
   {
     id: "milk",
     label: "Milk",
     aliases: ["milk", "fresh milk"],
     matchesProduct(product) {
-      const segments = categorySegments(product);
-      const allText = normalize(`${product.name} ${product.category}`);
-      if (hasAnyPhrase(allText, ["milk chocolate", "dairy milk", "coconut milk", "coconut cream", "milk powder", "toddler milk", "infant formula", "baby formula", "condensed milk", "evaporated milk", "dairy free", "hot chocolate"])) return false;
-      const hasMilkSubcategory = segments.some((segment) => /^(milk|fresh milk|standard milk|whole milk|trim milk|uht milk|long life milk|flavoured milk|flavored milk)$/.test(segment));
-      return hasMilkSubcategory
-        || (isDairyCategory(segments) && nameHasToken(product, "milk"));
+      return milkCategoryMatchStrength(product) > 0;
     },
   },
   {
@@ -386,13 +475,20 @@ export function productMatchesCategoryBrowseIntent(product: ProductCard, intent:
   return intent?.matchesProduct(product) ?? false;
 }
 
+export function productNameOrBrandHasToken(product: ProductCard, token: string): boolean {
+  const normalizedToken = normalize(token);
+  return `${product.name} ${product.brand}`.split(/[^a-z0-9]+/i).some((part) => normalize(part) === normalizedToken);
+}
+
 /**
  * Ranks an already-matched product by how directly its category supports a
  * category browse. A product filed under the requested category comes before
  * one included only because its title mentions the category word.
  */
 export function getCategoryBrowseMatchStrength(product: ProductCard, intent: CategoryBrowseIntent | null): number {
-  if (!intent || !intent.matchesProduct(product)) return 0;
+  if (!intent) return 0;
+  if (intent.id === "milk") return milkCategoryMatchStrength(product);
+  if (!intent.matchesProduct(product)) return 0;
 
   const phrases = [...new Set([intent.label, ...intent.aliases].map(normalize).filter(Boolean))];
   const segments = categorySegments(product);
