@@ -1,7 +1,7 @@
 export const MAX_NOTE_BODY_LENGTH = 500;
 export const MAX_NOTE_AGE_DAYS = 365;
 export const MAX_REQUEST_BYTES = 8192;
-export const BLOCKED_NOTE_MESSAGE = "We couldn’t send this tip. It may contain language or information we can’t publish. Please remove links, contact details, or inappropriate language, then try again.";
+export const BLOCKED_NOTE_MESSAGE = "We couldn’t share this tip. Check for private contact details, links outside official supermarket sites, threatening or explicit language, or repeated text.";
 
 const STORE_NAMES: Record<string, string> = {
   newworld: "New World",

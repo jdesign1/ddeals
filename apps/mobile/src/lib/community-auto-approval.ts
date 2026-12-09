@@ -1,12 +1,11 @@
 export type CommunityAutoApprovalMode = "off" | "shadow" | "active";
 
-export const COMMUNITY_AUTO_APPROVAL_RULES_VERSION = "rules_v1";
-export const COMMUNITY_AUTO_APPROVAL_MIN_ACCOUNT_AGE_DAYS = 7;
+export const COMMUNITY_AUTO_APPROVAL_RULES_VERSION = "rules_v3";
 
 export interface CommunityAutoApprovalInput {
   mode: CommunityAutoApprovalMode;
-  decision: "allow" | "review" | "block";
-  trustedAccount: boolean;
+  decision: "allow" | "flag" | "block";
+  eligibleAccount: boolean;
   hasCompletePriceEvidence: boolean;
 }
 
@@ -29,22 +28,11 @@ export function parseCommunityAutoApprovalMode(value: string | undefined): Commu
   return "shadow";
 }
 
-export function isAccountOldEnoughForCommunityAutoApproval(
-  createdAt: string | null | undefined,
-  now = new Date(),
-): boolean {
-  if (!createdAt) return false;
-  const createdAtMs = Date.parse(createdAt);
-  if (!Number.isFinite(createdAtMs)) return false;
-  const ageMs = now.getTime() - createdAtMs;
-  return ageMs >= COMMUNITY_AUTO_APPROVAL_MIN_ACCOUNT_AGE_DAYS * 24 * 60 * 60 * 1000;
-}
-
 export function shouldAutoApproveCommunityNote(
   input: CommunityAutoApprovalInput,
 ): boolean {
   return input.mode === "active"
-    && input.decision === "allow"
-    && input.trustedAccount
+    && input.decision !== "block"
+    && input.eligibleAccount
     && input.hasCompletePriceEvidence;
 }

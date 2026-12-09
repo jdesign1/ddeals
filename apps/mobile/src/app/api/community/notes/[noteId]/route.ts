@@ -2,6 +2,7 @@ import { getAuthenticatedAccount, isUuid, requireAccountsAdmin } from "@/lib/acc
 import {
   parseCommunityAutoApprovalMode,
 } from "@/lib/community-auto-approval";
+import { isEligibleCommunityAccount } from "@/lib/community-contributor-eligibility";
 import { moderateCommunityNoteBody } from "@/lib/community-content-moderation";
 import { MAX_REQUEST_BYTES, parseCommunityNoteInput } from "@/lib/community-note-input";
 
@@ -45,6 +46,9 @@ async function authenticate(request: Request) {
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ noteId: string }> }) {
+  if (AUTO_APPROVAL_MODE !== "active") {
+    return errorResponse("Automated tip checks are temporarily unavailable. Please try again later.", 503);
+  }
   const { noteId } = await context.params;
   if (!isUuid(noteId)) return errorResponse("That tip could not be recognised.", 400);
 
@@ -56,16 +60,21 @@ export async function PATCH(request: Request, context: { params: Promise<{ noteI
   const parsedInput = parseCommunityNoteInput(payload);
   if (!parsedInput.ok) return errorResponse(parsedInput.message, parsedInput.status);
 
-  const hasCompletePriceEvidence = parsedInput.value.sourceStoreId !== null
+  const hasCompletePriceEvidence = Boolean(
+    parsedInput.value.sourceStoreId
     && parsedInput.value.price !== null
-    && parsedInput.value.observedOn !== null;
-  if (!parsedInput.value.body && !hasCompletePriceEvidence) {
-    return errorResponse("Add a short tip, or add the supermarket, price and date so there’s something useful to share.", 400);
+    && parsedInput.value.observedOn,
+  );
+  if (!hasCompletePriceEvidence) {
+    return errorResponse("Add the supermarket, price and date so the system can check your tip automatically.", 400);
   }
 
   const contentModeration = moderateCommunityNoteBody(parsedInput.value.body);
   if (contentModeration.decision === "block") {
-    return errorResponse("We couldn’t update this tip because it contains language or information we can’t publish. Please remove links, contact details, or inappropriate language, then try again.", 422);
+    return errorResponse("We couldn’t share this tip. Check for private contact details, links outside official supermarket sites, threatening or explicit language, or repeated text.", 422);
+  }
+  if (!isEligibleCommunityAccount(auth.account)) {
+    return errorResponse("Confirm your email address to edit a tip.", 403);
   }
 
   try {
@@ -78,24 +87,27 @@ export async function PATCH(request: Request, context: { params: Promise<{ noteI
       p_observed_on: parsedInput.value.observedOn,
       p_region_code: parsedInput.value.regionCode,
       p_body: parsedInput.value.body,
-      p_automated_decision: contentModeration.decision === "review" ? "review" : "allowed",
+      p_automated_decision: "allowed",
       p_automated_reason: contentModeration.labels.length > 0
         ? `author_edit,${contentModeration.labels.join(",")}`
         : "author_edit",
       p_automated_mode: AUTO_APPROVAL_MODE,
+      p_automated_provider: contentModeration.provider,
     });
     if (error) {
       if (error.code === "P0001" || /rate limit/i.test(error.message)) {
         return errorResponse("You have made a few tip changes recently. Please try again later.", 429);
       }
+      if (error.code === "P0007") return errorResponse("Change at least one tip detail before saving.", 400);
+      if (error.code === "P0005") return errorResponse("This tip or account did not pass the automatic publishing checks.", 422);
       if (error.code === "P0002") return errorResponse("That tip is no longer available to edit.", 404);
       if (error.code === "P0003") return errorResponse("You can only edit your own community tips.", 403);
       if (error.code === "P0004" || error.code === "23505") return errorResponse("You have already shared this tip.", 409);
       throw error;
     }
     const result = Array.isArray(data) ? data[0] : data;
-    if (!result || result.status !== "pending") throw new Error("Updated tip status was not returned.");
-    return Response.json({ ok: true, status: "pending", message: "Your tip was updated and is waiting for review." }, { headers: NO_STORE_HEADERS });
+    if (!result || result.status !== "approved") throw new Error("Updated tip status was not returned.");
+    return Response.json({ ok: true, status: "approved", message: "Your tip was checked and is live again." }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("Community note update failed.", error instanceof Error ? error.message : "Unknown error");
     return errorResponse("We couldn't update your tip right now. Please try again.", 503);

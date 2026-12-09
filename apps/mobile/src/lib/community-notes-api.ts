@@ -9,7 +9,7 @@ export interface CommunityPriceNote {
   body: string | null;
   author_display_name_snapshot: string;
   helpful_count: number;
-  status: "pending" | "approved";
+  status: "pending" | "approved" | "rejected" | "hidden";
   viewer_has_helpful_vote: boolean;
   is_own_note: boolean;
   published_at: string | null;
@@ -99,7 +99,9 @@ export async function fetchCommunityPriceNotes(
     notes: Array.isArray(payload?.notes)
       ? payload.notes.map((note) => ({
         ...note,
-        status: note.status === "pending" ? "pending" : "approved",
+        status: note.status === "pending" || note.status === "rejected" || note.status === "hidden"
+          ? note.status
+          : "approved",
         helpful_count: Number.isFinite(note.helpful_count) ? note.helpful_count : 0,
         viewer_has_helpful_vote: note.viewer_has_helpful_vote === true,
         is_own_note: note.is_own_note === true,
@@ -112,7 +114,7 @@ export async function fetchCommunityPriceNotes(
 export async function submitCommunityPriceNote(
   input: SubmitCommunityPriceNoteInput,
   accessToken: string,
-): Promise<{ status: "pending" | "approved" }> {
+): Promise<{ status: "approved" }> {
   const response = await fetch("/api/community/notes", {
     method: "POST",
     headers: {
@@ -122,13 +124,13 @@ export async function submitCommunityPriceNote(
     body: JSON.stringify(input),
   });
   const payload = (await response.json().catch(() => null)) as
-    | { status?: "pending" | "approved"; error?: string; message?: string }
+    | { status?: "approved"; error?: string; message?: string }
     | null;
   if (!response.ok) throw new Error(payload?.error ?? "We couldn't send your note right now. Please try again.");
-  if (payload?.status !== "pending" && payload?.status !== "approved") {
+  if (payload?.status !== "approved") {
     throw new Error("We couldn't confirm your note was sent. Please try again.");
   }
-  return { status: payload.status };
+  return { status: "approved" };
 }
 
 async function postCommunityAction<T extends object>(path: string, input: T, accessToken: string): Promise<void> {
@@ -144,8 +146,18 @@ async function postCommunityAction<T extends object>(path: string, input: T, acc
   if (!response.ok) throw new Error(payload?.error ?? "We couldn't complete that request right now.");
 }
 
-export function reportCommunityPriceNote(input: CommunityNoteReportInput, accessToken: string): Promise<void> {
-  return postCommunityAction("/api/community/notes/report", input, accessToken);
+export async function reportCommunityPriceNote(input: CommunityNoteReportInput, accessToken: string): Promise<{ autoHidden: boolean }> {
+  const response = await fetch("/api/community/notes/report", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(input),
+  });
+  const payload = (await response.json().catch(() => null)) as { auto_hidden?: boolean; error?: string } | null;
+  if (!response.ok) throw new Error(payload?.error ?? "We couldn't send that report right now. Please try again.");
+  return { autoHidden: payload?.auto_hidden === true };
 }
 
 export function blockCommunityNote(noteId: string, accessToken: string): Promise<void> {
@@ -156,7 +168,7 @@ export async function updateCommunityPriceNote(
   noteId: string,
   input: UpdateCommunityPriceNoteInput,
   accessToken: string,
-): Promise<{ status: "pending" }> {
+): Promise<{ status: "approved" }> {
   const response = await fetch(`/api/community/notes/${encodeURIComponent(noteId)}`, {
     method: "PATCH",
     headers: {
@@ -166,11 +178,11 @@ export async function updateCommunityPriceNote(
     body: JSON.stringify(input),
   });
   const payload = (await response.json().catch(() => null)) as
-    | { status?: "pending"; error?: string }
+    | { status?: "approved"; error?: string }
     | null;
   if (!response.ok) throw new Error(payload?.error ?? "We couldn't update your tip right now. Please try again.");
-  if (payload?.status !== "pending") throw new Error("We couldn't confirm your tip was updated. Please try again.");
-  return { status: payload.status };
+  if (payload?.status !== "approved") throw new Error("We couldn't confirm your tip was updated. Please try again.");
+  return { status: "approved" };
 }
 
 export async function deleteCommunityPriceNote(noteId: string, accessToken: string): Promise<void> {

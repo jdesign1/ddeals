@@ -94,7 +94,17 @@ const NoteCard = memo(function NoteCard({ note, onEdit, onHelpfulChanged, onOpen
       />
       {note.status === "pending" && (
         <p className="mt-3 rounded-xl border border-fair-200 bg-fair-50 px-3 py-2 text-xs font-semibold leading-4 text-fair-900" role="status">
-          Under review. Your tip will appear once approved.
+          This older tip has not been checked with the current rules. Edit it to run the automatic checks.
+        </p>
+      )}
+      {note.is_own_note && note.status === "rejected" && (
+        <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
+          This tip isn’t live. Review it and save to run the automatic checks again.
+        </p>
+      )}
+      {note.is_own_note && note.status === "hidden" && (
+        <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
+          This tip was hidden after reports. Update a detail and save to run the automatic checks again.
         </p>
       )}
       {(note.price !== null || note.store_name) && (
@@ -139,7 +149,7 @@ function NoteComposer({
   isOpen: boolean;
   editingNote: CommunityPriceNote | null;
   onClose: () => void;
-  onComplete: (status: "pending" | "approved") => void;
+  onComplete: () => void;
   onRemoved: () => void;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
 }) {
@@ -150,7 +160,6 @@ function NoteComposer({
   const dialogRef = useRef<HTMLDivElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const removeTriggerRef = useRef<HTMLButtonElement>(null);
   const removeConfirmRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -166,7 +175,6 @@ function NoteComposer({
   const [submitting, setSubmitting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [bodyError, setBodyError] = useState<string | null>(null);
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -188,7 +196,6 @@ function NoteComposer({
     setSubmitting(false);
     setRemoving(false);
     setError(null);
-    setBodyError(null);
     setRemoveConfirmOpen(false);
     setRemoveError(null);
     setSubmitted(false);
@@ -267,10 +274,6 @@ function NoteComposer({
   }, [error]);
 
   useEffect(() => {
-    if (bodyError) bodyRef.current?.focus();
-  }, [bodyError]);
-
-  useEffect(() => {
     if (removeError) removeErrorRef.current?.focus();
   }, [removeError]);
 
@@ -294,22 +297,22 @@ function NoteComposer({
       setError("Please log in again before sharing a note.");
       return;
     }
-    if (!body.trim()) {
-      setError(null);
-      setBodyError("Add a short tip about this item for others to see.");
+    if (!storeId || !price.trim() || !observedOn) {
+      setError("Add the supermarket, price and date so the system can check your tip automatically.");
       return;
     }
-    setBodyError(null);
     setError(null);
     setSubmitting(true);
     try {
       const noteInput = { sourceStoreId: storeId || undefined, price: price || undefined, observedOn: observedOn || undefined, regionCode: regionCode || undefined, body };
-      const submissionResult = editingNote
-        ? await updateCommunityPriceNote(editingNote.id, noteInput, session.access_token)
-        : await submitCommunityPriceNote({ productId, ...noteInput }, session.access_token);
+      if (editingNote) {
+        await updateCommunityPriceNote(editingNote.id, noteInput, session.access_token);
+      } else {
+        await submitCommunityPriceNote({ productId, ...noteInput }, session.access_token);
+      }
       hasUnsavedInputRef.current = false;
       setSubmitted(true);
-      onComplete(submissionResult.status);
+      onComplete();
     } catch (submissionError) {
       setError(submissionError instanceof Error ? submissionError.message : "We couldn't send your note right now.");
     } finally {
@@ -398,11 +401,11 @@ function NoteComposer({
                     ✓
                   </motion.span>
                   <div>
-                    <p className="text-lg font-extrabold text-stone-900">
-                      {editingNote ? "Your tip was updated." : "Thanks — your tip will appear shortly."}
-                    </p>
+                    <p className="text-lg font-extrabold text-stone-900">{editingNote ? "Your updated tip is live." : "Your tip is live."}</p>
                     <p className="mt-2 text-sm leading-5 text-stone-600">
-                      {editingNote ? "It will return to the community after it passes review. Helpful votes were reset for this update." : "Your tips will help other shoppers, and confirm price accuracy."}
+                      {editingNote
+                        ? "It passed the automatic checks. Helpful votes were reset for this update."
+                        : "It passed automated safety checks. Prices are shopper-reported and are not independently verified."}
                     </p>
                   </div>
                   <button type="button" onClick={closeComposerSheet} className="dd-btn dd-btn-primary min-h-14 w-full cursor-pointer">Done</button>
@@ -417,45 +420,39 @@ function NoteComposer({
                         </span>
                         <div className="min-w-0">
                           <h3 id="community-note-tip-heading" className="dd-type-section text-stone-900">{editingNote ? "Update your tip" : "Your tip"}</h3>
-                          <p id="community-note-composer-description" className="mt-1 dd-type-secondary text-stone-500">{editingNote ? "Changes are checked before the updated tip is shown to other shoppers." : "Share a price tip for other deal detectives."}</p>
+                      <p id="community-note-composer-description" className="mt-1 dd-type-secondary text-stone-500">{editingNote ? "Changes are checked automatically before the tip is shown again." : "Share the price and where and when you saw it. The system checks every tip automatically."}</p>
                         </div>
                       </div>
-                      <label htmlFor="community-note-body" className="sr-only">Your tip</label>
+                  <label htmlFor="community-note-body" className="mt-4 block dd-type-control text-stone-700">Extra detail <span className="font-normal text-stone-400">(optional)</span></label>
                       <textarea
-                        ref={bodyRef}
                         id="community-note-body"
                         maxLength={500}
                         rows={4}
                         value={body}
-                        onChange={(event) => {
-                          setBody(event.target.value);
-                          if (bodyError) setBodyError(null);
-                        }}
+                        onChange={(event) => setBody(event.target.value)}
                         placeholder="For example, which size or flavour you saw"
                         autoCapitalize="sentences"
-                        aria-invalid={bodyError ? "true" : undefined}
-                        aria-describedby={`community-note-composer-description community-note-body-counter${bodyError ? " community-note-body-error" : ""}`}
-                        className={`mt-4 min-h-36 w-full resize-none rounded-2xl border bg-white px-4 py-3 text-base leading-5 text-stone-800 transition-colors placeholder:text-stone-400 focus:outline-none ${bodyError ? "border-alert-400 focus:border-alert-600 focus:ring-2 focus:ring-alert-600/10" : "border-stone-200 focus:border-ink-600 focus:ring-2 focus:ring-ink-600/10"}`}
+                        aria-describedby="community-note-composer-description community-note-body-counter"
+                        className="mt-4 min-h-36 w-full resize-none rounded-2xl border border-stone-200 bg-white px-4 py-3 text-base leading-5 text-stone-800 transition-colors placeholder:text-stone-400 focus:border-ink-600 focus:outline-none focus:ring-2 focus:ring-ink-600/10"
                       />
-                      {bodyError && <p id="community-note-body-error" className="mt-2 text-sm font-semibold leading-5 text-alert-600" role="alert">{bodyError}</p>}
                       <p id="community-note-body-counter" className="mt-2 text-right dd-type-meta dd-type-meta-strong text-stone-400" aria-live="polite">{body.length}/500</p>
                     </section>
 
                     <fieldset id="community-note-evidence" className="mt-4 rounded-3xl border border-stone-200/80 bg-white p-4" aria-describedby="community-note-evidence-description">
-                      <legend className="sr-only">Price details (optional)</legend>
+                      <legend className="sr-only">Required price details</legend>
                       <div className="flex items-start gap-3">
                         <span className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl bg-fair-50 text-fair-700 ring-1 ring-fair-100">
                           <Tag className="h-5 w-5" aria-hidden="true" />
                         </span>
                         <div className="min-w-0">
-                          <h3 id="community-note-evidence-heading" className="dd-type-section text-stone-900">Price details <span className="font-normal text-stone-400">(optional)</span></h3>
-                          <p id="community-note-evidence-description" className="mt-1 dd-type-secondary text-stone-500">Add these if you spotted a specific price.</p>
+                          <h3 id="community-note-evidence-heading" className="dd-type-section text-stone-900">Price details</h3>
+                          <p id="community-note-evidence-description" className="mt-1 dd-type-secondary text-stone-500">Supermarket, price and date are required so the tip can be checked and published automatically.</p>
                         </div>
                       </div>
                       <div className="mt-4 min-w-0 space-y-4">
                         <div>
                           <label htmlFor="community-note-store" className="dd-type-control text-stone-700">Supermarket</label>
-                          <select id="community-note-store" value={storeId} onChange={(event) => setStoreId(event.target.value)} className={`mt-2 ${FORM_CONTROL_CLASS}`}>
+                          <select id="community-note-store" required value={storeId} onChange={(event) => setStoreId(event.target.value)} className={`mt-2 ${FORM_CONTROL_CLASS}`}>
                             <option value="">Choose a supermarket</option>
                             {STORE_OPTIONS.map((store) => <option key={store.id} value={store.id}>{store.label}</option>)}
                           </select>
@@ -466,13 +463,13 @@ function NoteComposer({
                             <label htmlFor="community-note-price" className="dd-type-control text-stone-700">Price</label>
                             <div className="relative mt-2 min-w-0">
                               <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-stone-500">$</span>
-                              <input id="community-note-price" type="number" min="0.01" max="100000" step="0.01" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Add a price" className={`${FORM_CONTROL_CLASS} min-w-0 pl-9`} />
+                              <input id="community-note-price" type="number" min="0.01" max="100000" step="0.01" inputMode="decimal" required value={price} onChange={(event) => setPrice(event.target.value)} placeholder="Add a price" className={`${FORM_CONTROL_CLASS} min-w-0 pl-9`} />
                             </div>
                           </div>
                           <div className="min-w-0">
                             <label htmlFor="community-note-date" className="dd-type-control text-stone-700">Date spotted</label>
                             <div className="relative mt-2 min-w-0">
-                              <input id="community-note-date" type="date" max={nzToday()} value={observedOn} onChange={(event) => setObservedOn(event.target.value)} placeholder="Pick a date" aria-label="Date spotted" className={`${FORM_CONTROL_CLASS} min-w-0 appearance-none pr-12`} />
+                              <input id="community-note-date" type="date" max={nzToday()} required value={observedOn} onChange={(event) => setObservedOn(event.target.value)} placeholder="Pick a date" aria-label="Date spotted" className={`${FORM_CONTROL_CLASS} min-w-0 appearance-none pr-12`} />
                               {!observedOn && <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base text-stone-400" aria-hidden="true">Pick a date</span>}
                               <CalendarDays className="pointer-events-none absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-stone-500" aria-hidden="true" />
                             </div>
@@ -491,7 +488,7 @@ function NoteComposer({
 
                     <div className="mt-6 space-y-3">
                       {error && <p id="community-note-form-error" ref={errorRef} tabIndex={-1} className="text-sm font-semibold leading-5 text-alert-600 outline-none" role="alert">{error}</p>}
-                      <p className="dd-type-secondary text-stone-500">Tips are moderated, Please keep it about the deals, no links contact details, or abuse.</p>
+                      <p className="dd-type-secondary text-stone-500">Use an email-confirmed account. New tips appear immediately after checks—nothing waits in a review queue. Official supermarket links are okay; avoid private contact details, threats, explicit abuse, and repeated spam.</p>
                     </div>
                   </div>
                   <div className="dd-sheet-cta-footer flex-shrink-0 border-t border-stone-100 bg-white/95 px-5 pt-3">
@@ -710,7 +707,7 @@ function CommunityPriceNotesSection({
                   {notes.slice(0, 3).map((note) => <NoteCard key={note.id} note={note} onEdit={openEditComposer} onHelpfulChanged={handleHelpfulChanged} onOpenProfile={openCommunityProfile} />)}
                 </InsightCarousel>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs font-semibold text-stone-500">Shopper-reported prices may be out of date.</p>
+                  <p className="text-xs font-semibold text-stone-500">Prices are shopper-reported, not independently verified, and may be out of date. Check with the store.</p>
                   {notes.length > 3 && <button ref={seeAllNotesButtonRef} type="button" onClick={openNotesSheet} className="min-h-11 rounded-full px-2 text-sm font-bold text-stone-700 underline decoration-stone-300 underline-offset-4 hover:text-stone-900">See all tips</button>}
                 </div>
               </div>

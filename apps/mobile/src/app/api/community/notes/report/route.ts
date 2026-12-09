@@ -1,5 +1,5 @@
 import { getAuthenticatedAccount, isUuid, requireAccountsAdmin } from "@/lib/accounts-server";
-import { CONTACT_SUPPORT_EMAIL } from "@/lib/contact-config";
+import { isEligibleCommunityAccount } from "@/lib/community-contributor-eligibility";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,37 +17,6 @@ function getBearerToken(request: Request): string | null {
 
 function errorResponse(message: string, status: number) {
   return Response.json({ error: message }, { status, headers: NO_STORE_HEADERS });
-}
-
-async function notifyModerationInbox(noteId: string, reason: string): Promise<void> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.CONTACT_FORM_FROM_EMAIL;
-  const toEmail = process.env.CONTACT_FORM_TO_EMAIL || CONTACT_SUPPORT_EMAIL;
-  if (!apiKey || !fromEmail) {
-    console.warn("Community report notification is not configured.");
-    return;
-  }
-  try {
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [toEmail],
-        subject: "New Dodgy Deal community note report",
-        text: [
-          "A community price note was reported in Dodgy Deal.",
-          `Note ID: ${noteId}`,
-          `Reason: ${reason}`,
-          "",
-          "Review the full report in the secure Community moderation page.",
-        ].join("\n"),
-      }),
-    });
-    if (!response.ok) console.error("Community report notification provider rejected the request.", { status: response.status });
-  } catch (error) {
-    console.error("Community report notification failed.", error instanceof Error ? error.message : "Unknown error");
-  }
 }
 
 export async function POST(request: Request) {
@@ -82,10 +51,13 @@ export async function POST(request: Request) {
   if (typeof details !== "string" || details.trim().length > MAX_DETAILS_LENGTH) {
     return errorResponse("Keep the report details under 500 characters.", 400);
   }
+  if (!isEligibleCommunityAccount(account)) {
+    return errorResponse("Confirm your email address to report a tip.", 403);
+  }
 
   try {
     const accounts = requireAccountsAdmin();
-    const { error } = await accounts.rpc("submit_community_note_report", {
+    const { data, error } = await accounts.rpc("submit_community_note_report", {
       p_note_id: noteId,
       p_reporter_id: account.id,
       p_reason: reason,
@@ -96,14 +68,16 @@ export async function POST(request: Request) {
         return errorResponse("You have sent a few reports recently. Please try again tomorrow.", 429);
       }
       if (error.code === "P0002") return errorResponse("That note is no longer available to report.", 404);
+      if (error.code === "P0005") return errorResponse("Confirm your email address to report a tip.", 403);
+      if (error.code === "P0006") return errorResponse("You can’t report your own tip.", 400);
       if (error.code === "P0003" || error.code === "23505" || /duplicate key/i.test(error.message)) {
         return errorResponse("You have already reported this note.", 409);
       }
       throw error;
     }
 
-    await notifyModerationInbox(noteId, reason);
-    return Response.json({ ok: true }, { status: 202, headers: NO_STORE_HEADERS });
+    const result = Array.isArray(data) ? data[0] : data;
+    return Response.json({ ok: true, auto_hidden: result?.auto_hidden === true }, { status: 202, headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("Community note report failed.", error instanceof Error ? error.message : "Unknown error");
     return errorResponse("We couldn't send that report right now. Please try again.", 503);

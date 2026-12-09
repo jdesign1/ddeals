@@ -1,12 +1,12 @@
-import { createSupabaseClient, type User } from "@dodgey-deals/shared";
+import { createSupabaseClient } from "@dodgey-deals/shared";
 import { getAuthenticatedAccount, isUuid, requireAccountsAdmin } from "@/lib/accounts-server";
 import {
   COMMUNITY_AUTO_APPROVAL_RULES_VERSION,
   hasCompletePriceEvidence,
-  isAccountOldEnoughForCommunityAutoApproval,
   parseCommunityAutoApprovalMode,
   shouldAutoApproveCommunityNote,
 } from "@/lib/community-auto-approval";
+import { isEligibleCommunityAccount } from "@/lib/community-contributor-eligibility";
 import { moderateCommunityNoteBody } from "@/lib/community-content-moderation";
 import { supabaseConfig } from "@/lib/config";
 import {
@@ -36,34 +36,6 @@ function getBearerToken(request: Request): string | null {
   const header = request.headers.get("authorization") ?? "";
   const match = header.match(/^Bearer\s+(.+)$/i);
   return match?.[1]?.trim() || null;
-}
-
-async function isTrustedCommunityContributor(
-  accounts: ReturnType<typeof requireAccountsAdmin>,
-  account: User,
-): Promise<boolean> {
-  if (
-    account.is_anonymous
-    || !account.email_confirmed_at
-    || !isAccountOldEnoughForCommunityAutoApproval(account.created_at)
-  ) {
-    return false;
-  }
-
-  try {
-    const { count, error } = await accounts
-      .from("community_price_notes")
-      .select("id", { count: "exact", head: true })
-      .eq("author_id", account.id)
-      .in("status", ["rejected", "hidden"]);
-    if (error) throw error;
-    return (count ?? 0) === 0;
-  } catch (error) {
-    // A failed trust check must only fall back to human review, not block the
-    // shopper from submitting a useful tip.
-    console.warn("Community auto-approval trust check failed.", error instanceof Error ? error.message : "Unknown error");
-    return false;
-  }
 }
 
 function jsonError(message: string, status: number, extraHeaders: Record<string, string> = {}) {
@@ -115,7 +87,7 @@ export async function GET(request: Request) {
         )
         .eq("product_id", productId)
         .eq("author_id", viewerId)
-        .eq("status", "pending")
+        .in("status", ["pending", "rejected", "hidden"])
         .order("created_at", { ascending: false })
         .limit(MAX_NOTES_REQUEST)
       : { data: [], error: null };
@@ -163,6 +135,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!SUBMISSION_ENABLED) return jsonError("Community notes are not open for submissions yet.", 404);
+  if (AUTO_APPROVAL_MODE !== "active") {
+    return jsonError("Automated tip checks are temporarily unavailable. Please try again later.", 503);
+  }
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
     return jsonError("That note is too large. Please shorten it and try again.", 413);
@@ -194,24 +169,24 @@ export async function POST(request: Request) {
   if (!parsedInput.ok) return jsonError(parsedInput.message, parsedInput.status);
   const { sourceStoreId, price, observedOn, regionCode, body } = parsedInput.value;
   const hasCompletePriceEvidenceValue = hasCompletePriceEvidence(sourceStoreId, price, observedOn);
-  if (!body && !hasCompletePriceEvidenceValue) {
-    return jsonError("Add a short tip, or add the supermarket, price and date so there’s something useful to share.", 400);
+  if (!hasCompletePriceEvidenceValue) {
+    return jsonError("Add the supermarket, price and date so the system can check your tip automatically.", 400);
   }
 
   const contentModeration = moderateCommunityNoteBody(body);
   if (contentModeration.decision === "block") return jsonError(BLOCKED_NOTE_MESSAGE, 422);
+  const eligibleAccount = isEligibleCommunityAccount(account);
+  if (!eligibleAccount) return jsonError("Confirm your email address to share a tip.", 403);
 
   try {
     const accounts = requireAccountsAdmin();
-    const trustedAccount = AUTO_APPROVAL_MODE === "active"
-      ? await isTrustedCommunityContributor(accounts, account)
-      : false;
     const autoApprove = shouldAutoApproveCommunityNote({
       mode: AUTO_APPROVAL_MODE,
       decision: contentModeration.decision,
-      trustedAccount,
+      eligibleAccount,
       hasCompletePriceEvidence: hasCompletePriceEvidenceValue,
     });
+    if (!autoApprove) return jsonError("This tip could not pass the automatic publishing checks. Review the details and try again.", 422);
     if (!supabaseConfig.url || !supabaseConfig.anonKey) throw new Error("Catalogue is not configured");
     const catalogue = createSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
     const { data: product, error: productError } = await catalogue
@@ -230,33 +205,37 @@ export async function POST(request: Request) {
       p_observed_on: observedOn,
       p_region_code: regionCode,
       p_body: body,
-      p_automated_decision: contentModeration.decision === "review" ? "review" : "allowed",
+      p_automated_decision: "allowed",
       p_automated_reason: contentModeration.labels.length > 0 ? contentModeration.labels.join(",") : null,
       p_automated_mode: AUTO_APPROVAL_MODE,
       p_auto_approve: autoApprove,
+      p_automated_provider: contentModeration.provider,
     });
     if (error) {
       if (error.code === "P0001" || /rate limit/i.test(error.message)) {
-        return jsonError("You have shared a few notes recently. Please try again later.", 429, { "Retry-After": "3600" });
+        return jsonError("You’ve reached the tip limit for now. Please try again later.", 429);
       }
+      if (error.code === "P0005") return jsonError("This tip or account did not pass the automatic publishing checks.", 422);
       if (error.code === "P0002" || error.code === "23505" || /duplicate key/i.test(error.message)) {
         return jsonError("You have already shared this tip.", 409);
       }
       throw error;
     }
 
-    const submissionStatus = Array.isArray(submission) && submission[0]?.status === "approved" ? "approved" : "pending";
+    const submissionStatus = Array.isArray(submission) && submission[0]?.status === "approved" ? "approved" : null;
+    if (!submissionStatus) {
+      console.error("Automated community tip submission did not publish.");
+      return jsonError("We couldn’t publish this tip automatically right now. Please try again later.", 503);
+    }
 
     return Response.json(
       {
         ok: true,
         status: submissionStatus,
-        message: submissionStatus === "approved"
-          ? "Thanks — your tip is live for other shoppers."
-          : "Thanks — your tip is queued for review.",
+        message: "Thanks — your tip is live for other shoppers.",
         moderation_provider: AUTO_APPROVAL_PROVIDER,
       },
-      { status: submissionStatus === "approved" ? 200 : 202, headers: NO_STORE_HEADERS },
+      { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

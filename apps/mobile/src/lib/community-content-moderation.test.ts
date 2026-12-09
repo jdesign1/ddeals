@@ -6,7 +6,7 @@ test("allows a normal price note", () => {
   assert.deepEqual(moderateCommunityNoteBody("Saw the 500g pack at the shelf price today."), {
     decision: "allow",
     labels: [],
-    provider: "rules_v1",
+    provider: "rules_v3",
   });
 });
 test("blocks contact details and links", () => {
@@ -21,8 +21,8 @@ test("blocks obvious abusive or threatening language", () => {
   assert.deepEqual(result.labels, ["violent_threat"]);
 });
 
-test("holds accusations for human review", () => {
+test("flags accusations without blocking a useful price tip", () => {
   const result = moderateCommunityNoteBody("This supermarket is a scam");
-  assert.equal(result.decision, "review");
+  assert.equal(result.decision, "flag");
   assert.deepEqual(result.labels, ["accusation"]);
 });

@@ -56,7 +56,17 @@ const NoteDetail = memo(function NoteDetail({ note, onEdit, onHelpfulChanged, on
       />
       {note.status === "pending" && (
         <p className="mt-3 rounded-xl border border-fair-200 bg-fair-50 px-3 py-2 text-xs font-semibold leading-4 text-fair-900" role="status">
-          Pending - tip will update shortly.
+          This older tip has not been checked with the current rules. Edit it to run the automatic checks.
+        </p>
+      )}
+      {note.is_own_note && note.status === "rejected" && (
+        <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
+          This tip isn’t live. Review it and save to run the automatic checks again.
+        </p>
+      )}
+      {note.is_own_note && note.status === "hidden" && (
+        <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
+          This tip was hidden after reports. Update a detail and save to run the automatic checks again.
         </p>
       )}
       {note.price !== null && <p className="mt-4 font-display text-2xl font-extrabold leading-7 text-stone-900">${note.price.toFixed(2)}</p>}
@@ -254,7 +264,12 @@ export default function CommunityPriceNotesSheet({
     setReportState("sending");
     setReportError(null);
     try {
-      await reportCommunityPriceNote({ noteId: reportNoteId, reason: reportReason, details: reportDetails }, accessToken);
+      const result = await reportCommunityPriceNote({ noteId: reportNoteId, reason: reportReason, details: reportDetails }, accessToken);
+      if (result.autoHidden) {
+        setStatusMessage("Three eligible shoppers reported this tip within 24 hours, so it has been hidden automatically.");
+        setNotes((current) => current.filter((note) => note.id !== reportNoteId));
+        onBlocked();
+      }
       setReportState("success");
     } catch (nextError) {
       setReportState("idle");
@@ -328,7 +343,7 @@ export default function CommunityPriceNotesSheet({
               <div className="dd-bottom-sheet-titlebar flex flex-shrink-0 items-center justify-between border-b border-stone-100 px-5 py-4">
                 <div>
                   <h2 id="community-notes-sheet-title" className="dd-type-sheet-title text-stone-900">Community tips</h2>
-                  <p id="community-notes-sheet-description" className="mt-1 text-sm text-stone-500">Helpful tips from other shoppers, separate from our official assessment.</p>
+                  <p id="community-notes-sheet-description" className="mt-1 text-sm text-stone-500">Shopper-reported tips, separate from our official assessment. Prices are not independently verified and may change.</p>
                 </div>
                 <button
                   type="button"
@@ -376,13 +391,16 @@ export default function CommunityPriceNotesSheet({
                             {reportNoteId === note.id ? (
                               reportState === "success" ? (
                                 <div className="space-y-3" role="status">
-                                  <p ref={statusRef} tabIndex={-1} className="text-sm font-semibold text-stone-700 outline-none">Thanks — we&rsquo;ll review this report.</p>
+                                  <p ref={statusRef} tabIndex={-1} className="text-sm font-semibold text-stone-700 outline-none">
+                                    Thanks. A tip is hidden automatically when three eligible shoppers report it within 24 hours.
+                                  </p>
                                   <button type="button" onClick={() => setActionMenuNoteId(null)} className="dd-btn dd-btn-outline min-h-11 cursor-pointer">Done</button>
                                 </div>
                               ) : (
                                 <form onSubmit={submitReport} className="space-y-3">
                                   <div>
                                     <label htmlFor={`community-report-reason-${note.id}`} className="dd-type-meta dd-type-meta-strong text-stone-600">Why are you reporting this note?</label>
+                                    <p className="mt-1 text-xs leading-4 text-stone-500">Reports from email-confirmed accounts at least seven days old count toward automatically hiding a tip after three reports in 24 hours.</p>
                                     <select
                                       id={`community-report-reason-${note.id}`}
                                       value={reportReason}
