@@ -26,7 +26,7 @@ function HomeSearchLanding() {
           data-onboarding="search-bar"
           aria-hidden={isDocked}
           inert={isDocked}
-          className={`dd-search-control flex h-14 items-center rounded-full border border-stone-200 bg-white pl-4 pr-5 shadow-sm transition-[border-color,opacity] duration-150 focus-within:border-stone-900 ${isDocked ? "pointer-events-none opacity-0" : ""}`}
+          className={`dd-search-control flex h-14 items-center rounded-full border border-stone-200 bg-white pl-4 pr-5 transition-[border-color,opacity] duration-150 focus-within:border-stone-900 ${isDocked ? "pointer-events-none opacity-0" : ""}`}
         >
           <WinkMascot className="wink-mascot--search mascot-wave mr-3 h-8 w-8 shrink-0" />
           <input

@@ -282,7 +282,7 @@ export default function AppHeader({
         aria-hidden={isHeaderHidden}
       >
         {isAnonymousSession && <div className="flex items-center justify-center bg-amber-400 px-4 py-1 text-center dd-type-meta dd-type-meta-strong text-amber-950">Test mode — anonymous test account, not linked to an email</div>}
-        <header className="relative flex h-16 w-full items-center bg-white px-4">
+        <header className={`relative flex h-16 w-full items-center px-4 transition-colors duration-200 ${isHomeRoute && !isDockedHomeHeader ? "page-paper-surface" : "bg-white"}`}>
           <AnimatePresence initial={false}>
             {refreshStatus && (
               <motion.div key="refresh-status" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28, ease: "easeOut" }} role="status" aria-live="polite" className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-white text-stone-900">
