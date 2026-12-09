@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { buildCatalogueArtifact, fetchCataloguePublicationInfo, normalizeStoreKey, parseCatalogueArtifact, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
+import { buildCatalogueArtifact, buildMatchIndex, fetchCataloguePublicationInfo, isVerifiedLiveSpecial, normalizeStoreKey, parseCatalogueArtifact, resolvePublishedDealAssessment, STORE_DISPLAY_FALLBACK, titleCase, validateCurrentDeal, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
 import { getCommunityDetectiveRank } from "@/lib/community-reputation";
 import { getAuthenticatedAccount, requireAccountsAdmin } from "@/lib/accounts-server";
 import { supabaseConfig } from "@/lib/config";
@@ -130,6 +130,18 @@ function parseDealKey(value: unknown): { productId: string; storeKey: string } |
   };
 }
 
+interface DealSourceKey {
+  productId: string;
+  storeId: string;
+}
+
+function parseDealSourceKey(url: URL, side: QuizSide): DealSourceKey | null {
+  const productId = url.searchParams.get(`${side}SourceProductId`);
+  const storeId = url.searchParams.get(`${side}SourceStoreId`);
+  if (!productId || !storeId || productId.length > 200 || storeId.length > 100) return null;
+  return { productId, storeId };
+}
+
 function dealKind(deal: CurrentDeal): QuizKind | null {
   if (deal.dealType === "Real Deal") return "real";
   if (deal.dealType === "Dodgy Deal") return "dodgy";
@@ -211,6 +223,55 @@ function validateCurrentPair(artifact: CatalogueArtifact, leftDealKey: unknown, 
   };
 }
 
+async function validateTargetedCurrentPair(
+  leftDealKey: unknown,
+  rightDealKey: unknown,
+  leftSource: DealSourceKey,
+  rightSource: DealSourceKey,
+) {
+  const leftKey = parseDealKey(leftDealKey);
+  const rightKey = parseDealKey(rightDealKey);
+  if (!leftKey || !rightKey) return null;
+
+  const [leftValidation, rightValidation, matchIndex] = await Promise.all([
+    validateCurrentDeal(supabaseConfig, leftSource.productId, leftSource.storeId, { forceRefresh: true }),
+    validateCurrentDeal(supabaseConfig, rightSource.productId, rightSource.storeId, { forceRefresh: true }),
+    buildMatchIndex(supabaseConfig, [leftSource.productId, rightSource.productId, leftKey.productId, rightKey.productId]),
+  ]);
+  const leftRow = leftValidation.row;
+  const rightRow = rightValidation.row;
+  if (!leftRow || !rightRow) return null;
+  if (
+    !leftRow.specials_verified_at
+    || !rightRow.specials_verified_at
+    || !isVerifiedLiveSpecial({ price: leftRow.sale_price, is_special: true }, leftRow)
+    || !isVerifiedLiveSpecial({ price: rightRow.sale_price, is_special: true }, rightRow)
+  ) return null;
+
+  const leftProductId = matchIndex.find(leftSource.productId);
+  const rightProductId = matchIndex.find(rightSource.productId);
+  const leftStoreName = leftRow.store_name || STORE_DISPLAY_FALLBACK[leftRow.store_id] || titleCase(leftRow.store_id);
+  const rightStoreName = rightRow.store_name || STORE_DISPLAY_FALLBACK[rightRow.store_id] || titleCase(rightRow.store_id);
+  if (
+    leftProductId !== matchIndex.find(leftKey.productId)
+    || rightProductId !== matchIndex.find(rightKey.productId)
+    || normalizeStoreKey(leftStoreName) !== leftKey.storeKey
+    || normalizeStoreKey(rightStoreName) !== rightKey.storeKey
+    || leftKey.productId === rightKey.productId
+  ) return null;
+
+  const leftVerdict = resolvePublishedDealAssessment(leftRow).verdict;
+  const rightVerdict = resolvePublishedDealAssessment(rightRow).verdict;
+  const leftKind = leftVerdict === "GENUINE" ? "real" : leftVerdict === "DODGY" ? "dodgy" : null;
+  const rightKind = rightVerdict === "GENUINE" ? "real" : rightVerdict === "DODGY" ? "dodgy" : null;
+  if (!leftKind || !rightKind || leftKind === rightKind) return null;
+  return {
+    left: { kind: leftKind },
+    right: { kind: rightKind },
+    correctSide: (leftKind === "real" ? "left" : "right") as QuizSide,
+  };
+}
+
 function validateShowdownPair(artifact: CatalogueArtifact, leftDealKey: unknown, rightDealKey: unknown) {
   const leftKey = parseDealKey(leftDealKey);
   const rightKey = parseDealKey(rightDealKey);
@@ -227,11 +288,15 @@ function validateShowdownPair(artifact: CatalogueArtifact, leftDealKey: unknown,
 }
 
 export async function GET(request: Request): Promise<Response> {
+  const startedAt = performance.now();
+  const timings: Record<string, number> = {};
   const url = new URL(request.url);
   const leftDealKey = url.searchParams.get("leftDealKey");
   const rightDealKey = url.searchParams.get("rightDealKey");
   const questionKind = url.searchParams.get("questionKind");
   const gameType = url.searchParams.get("gameType") ?? "deal-detective";
+  const leftSource = parseDealSourceKey(url, "left");
+  const rightSource = parseDealSourceKey(url, "right");
   if (
     !parseDealKey(leftDealKey)
     || !parseDealKey(rightDealKey)
@@ -246,9 +311,12 @@ export async function GET(request: Request): Promise<Response> {
     const gameDate = newZealandGameDate();
     const token = getBearerToken(request);
     if (token) {
+      const authStartedAt = performance.now();
       const account = await getAuthenticatedAccount(token);
+      timings.auth = performance.now() - authStartedAt;
       if (!account) return jsonError("Sign in again to play today’s game.", 401);
       if (!account.is_anonymous) {
+        const completionStartedAt = performance.now();
         const { data: completions, error } = await requireAccountsAdmin()
           .from("deal_detective_daily_completions")
           .select("game_type")
@@ -256,23 +324,48 @@ export async function GET(request: Request): Promise<Response> {
           .eq("game_date", gameDate)
           .eq("game_type", gameType)
           .limit(1);
+        timings.completion = performance.now() - completionStartedAt;
         if (error) throw error;
         if (completions?.length) return jsonError("You’ve played this game today. Come back tomorrow.", 409);
       }
     }
 
-    const artifact = await getCurrentCatalogue();
-    if (artifact.sourceUpdatedAt === null) return jsonError("The current case is not ready yet. Please try again.", 503);
-    const pair = gameType === "supermarket-showdown"
-      ? validateShowdownPair(artifact, leftDealKey, rightDealKey)
-      : validateCurrentPair(artifact, leftDealKey, rightDealKey);
+    let publicationKey: string;
+    let pair: ReturnType<typeof validateShowdownPair> | Awaited<ReturnType<typeof validateTargetedCurrentPair>> | ReturnType<typeof validateCurrentPair>;
+    if (gameType === "deal-detective" && leftSource && rightSource) {
+      const publicationStartedAt = performance.now();
+      const publication = await fetchCataloguePublicationInfo(supabaseConfig);
+      timings.publication = performance.now() - publicationStartedAt;
+      if (publication.sourceUpdatedAt !== null) {
+        publicationKey = String(publication.sourceUpdatedAt);
+        const validationStartedAt = performance.now();
+        pair = await validateTargetedCurrentPair(leftDealKey, rightDealKey, leftSource, rightSource);
+        timings.targetedValidation = performance.now() - validationStartedAt;
+      } else {
+        const catalogueStartedAt = performance.now();
+        const artifact = await getCurrentCatalogue();
+        timings.catalogueFallback = performance.now() - catalogueStartedAt;
+        if (artifact.sourceUpdatedAt === null) return jsonError("The current case is not ready yet. Please try again.", 503);
+        publicationKey = String(artifact.sourceUpdatedAt);
+        pair = validateCurrentPair(artifact, leftDealKey, rightDealKey);
+      }
+    } else {
+      const catalogueStartedAt = performance.now();
+      const artifact = await getCurrentCatalogue();
+      timings.catalogue = performance.now() - catalogueStartedAt;
+      if (artifact.sourceUpdatedAt === null) return jsonError("The current case is not ready yet. Please try again.", 503);
+      publicationKey = String(artifact.sourceUpdatedAt);
+      pair = gameType === "supermarket-showdown"
+        ? validateShowdownPair(artifact, leftDealKey, rightDealKey)
+        : validateCurrentPair(artifact, leftDealKey, rightDealKey);
+    }
     if (!pair) return jsonError("This game has updated. Please reopen it.", 409);
 
     const challenge: QuizChallenge = {
       version: DEAL_DETECTIVE_QUIZ_VERSION,
       gameType,
       gameDate,
-      publicationKey: String(artifact.sourceUpdatedAt),
+      publicationKey,
       leftDealKey: String(leftDealKey),
       rightDealKey: String(rightDealKey),
       ...(gameType === "deal-detective" ? { questionKind: questionKind as DealDetectiveQuestionKind } : {}),
@@ -281,11 +374,34 @@ export async function GET(request: Request): Promise<Response> {
         : pair.correctSide,
       expiresAt: Date.now() + CHALLENGE_TTL_MS,
     };
-    return Response.json({ challenge_token: createChallengeToken(challenge), correct_side: challenge.correctSide, expires_at: challenge.expiresAt }, { headers: NO_STORE_HEADERS });
+    const totalMs = performance.now() - startedAt;
+    const serverTiming = [
+      ...Object.entries(timings).map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`),
+      `total;dur=${totalMs.toFixed(1)}`,
+    ].join(", ");
+    console.info(JSON.stringify({
+      level: "info",
+      message: "daily game challenge issued",
+      route: "/api/deal-detective/quiz",
+      gameType,
+      totalMs: Number(totalMs.toFixed(1)),
+      stages: Object.fromEntries(Object.entries(timings).map(([name, duration]) => [name, Number(duration.toFixed(1))])),
+    }));
+    return Response.json(
+      { challenge_token: createChallengeToken(challenge), correct_side: challenge.correctSide, expires_at: challenge.expiresAt },
+      { headers: { ...NO_STORE_HEADERS, "Server-Timing": serverTiming } },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/challenge signing|not configured|catalogue/i.test(message)) return jsonError("The Deal Detective case is unavailable right now. Please try again later.", 503);
-    console.error("Deal Detective challenge request failed.", message || "Unknown error");
+    console.error(JSON.stringify({
+      level: "error",
+      message: "daily game challenge request failed",
+      route: "/api/deal-detective/quiz",
+      gameType,
+      durationMs: Number((performance.now() - startedAt).toFixed(1)),
+      error: message || "Unknown error",
+    }));
     return jsonError("That case could not be opened. Please try again.", 503);
   }
 }

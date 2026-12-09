@@ -19,6 +19,7 @@ import {
   issueDealDetectiveChallenge,
   submitDealDetectiveQuiz,
   dealDetectivePairKeyForCase,
+  dealDetectiveQuizQuery,
   type DealDetectiveQuizCandidate,
   type DealDetectiveQuizCase,
   type DealDetectiveQuizChallenge,
@@ -264,7 +265,7 @@ function DealDetectiveQuizContent({
 
   const saveAnswer = async (side: DealDetectiveQuizSide) => {
     if (!accessToken || isSubmitting) return;
-    const query = new URLSearchParams({ leftDealKey: quizCase.left.dealKey, rightDealKey: quizCase.right.dealKey, questionKind: quizCase.questionKind ?? "real" }).toString();
+    const query = dealDetectiveQuizQuery(quizCase);
     const reusableChallenge = challengeNeedsRefreshRef.current
       ? readVerifiedDailyGameChallenge(query, correctSide, accessToken)
       : initialChallenge;
@@ -652,13 +653,9 @@ function DealDetectiveQuizContent({
 
 export default function DealDetectiveQuiz(props: DealDetectiveQuizProps) {
   if (props.onboardingMode) return <DealDetectiveQuizContent {...props} />;
-  const params = new URLSearchParams({
-    leftDealKey: props.quizCase.left.dealKey,
-    rightDealKey: props.quizCase.right.dealKey,
-    questionKind: props.quizCase.questionKind ?? "real",
-  });
+  const query = dealDetectiveQuizQuery(props.quizCase);
   const expectedSide = props.quizCase.left.kind === (props.quizCase.questionKind ?? "real") ? "left" : "right";
-  return <DailyGameFreshnessGate key={JSON.stringify([params.toString(), props.accessToken])} query={params.toString()} expectedSide={expectedSide} accessToken={props.accessToken} onClose={props.onDone}>
+  return <DailyGameFreshnessGate key={JSON.stringify([query, props.accessToken])} query={query} expectedSide={expectedSide} accessToken={props.accessToken} onClose={props.onDone}>
     {(challenge) => <DealDetectiveQuizContent {...props} initialChallenge={challenge} />}
   </DailyGameFreshnessGate>;
 }

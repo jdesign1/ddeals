@@ -47,6 +47,11 @@ export interface DealDetectiveQuizCase {
   right: DealDetectiveQuizCandidate;
 }
 
+export interface DealDetectiveQuizCasePool {
+  publicationKey: string;
+  cases: DealDetectiveQuizCase[];
+}
+
 export interface StoredDealDetectiveCase {
   version: number;
   /** The catalogue publication that produced this case. Newer publications replace it. */
@@ -158,6 +163,66 @@ function isDealDetectiveQuizCase(value: unknown): value is DealDetectiveQuizCase
     && isQuizCandidate(quizCase.left)
     && isQuizCandidate(quizCase.right)
   );
+}
+
+export async function loadDealDetectiveQuizCasePool(
+  publicationKey: string | null,
+  signal?: AbortSignal,
+): Promise<DealDetectiveQuizCasePool> {
+  let currentPublicationKey = publicationKey;
+  try {
+    const versionResponse = await fetch("/api/catalogue/version.json", { cache: "no-store", signal });
+    if (versionResponse.ok) {
+      const version = await versionResponse.json().catch(() => null) as { sourceUpdatedAt?: unknown } | null;
+      if (typeof version?.sourceUpdatedAt === "number" && Number.isFinite(version.sourceUpdatedAt)) {
+        const latestKey = String(version.sourceUpdatedAt);
+        const currentMarker = Number(currentPublicationKey);
+        currentPublicationKey = !currentPublicationKey || !Number.isFinite(currentMarker) || version.sourceUpdatedAt >= currentMarker
+          ? latestKey
+          : currentPublicationKey;
+      }
+    }
+  } catch {
+    // The versioned case endpoint can still recover when this lightweight
+    // marker request is unavailable; the current catalogue key is the fallback.
+  }
+
+  const load = async (requestedKey: string | null): Promise<{
+    publicationKey?: unknown;
+    cases?: unknown;
+    error?: unknown;
+  } | null> => {
+    const params = new URLSearchParams();
+    if (requestedKey) params.set("publication", requestedKey);
+    const query = params.toString();
+    const response = await fetch(`/api/deal-detective/cases.json${query ? `?${query}` : ""}`, {
+      // The API's publication-keyed response is CDN cached. Bypass the
+      // browser cache so a stale local publication marker can recover cleanly.
+      cache: "no-store",
+      signal,
+    });
+    const payload = await response.json().catch(() => null) as {
+      publicationKey?: unknown;
+      cases?: unknown;
+      error?: unknown;
+    } | null;
+    if (response.status === 409 && typeof payload?.publicationKey === "string" && requestedKey !== payload.publicationKey) {
+      return load(payload.publicationKey);
+    }
+    if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Today’s game is unavailable.");
+    return payload;
+  };
+  const payload = await load(currentPublicationKey) as {
+    publicationKey?: unknown;
+    cases?: unknown;
+  } | null;
+  if (
+    !payload
+    || typeof payload.publicationKey !== "string"
+    || !Array.isArray(payload.cases)
+    || !payload.cases.every(isDealDetectiveQuizCase)
+  ) throw new Error("We couldn’t load today’s game.");
+  return { publicationKey: payload.publicationKey, cases: payload.cases };
 }
 
 export function createStoredDealDetectiveCase(
@@ -284,6 +349,21 @@ export function dealDetectivePairKey(leftDealKey: string, rightDealKey: string):
 
 export function dealDetectiveDealKey(productId: string, store: string): string {
   return `${productId}::${normalizeStoreKey(store)}`;
+}
+
+export function dealDetectiveQuizQuery(quizCase: DealDetectiveQuizCase): string {
+  const params = new URLSearchParams({
+    leftDealKey: quizCase.left.dealKey,
+    rightDealKey: quizCase.right.dealKey,
+    questionKind: quizCase.questionKind ?? "real",
+  });
+  const sourceIds = [quizCase.left.deal, quizCase.right.deal];
+  for (const [index, deal] of sourceIds.entries()) {
+    const side = index === 0 ? "left" : "right";
+    if (deal.sourceProductId) params.set(`${side}SourceProductId`, deal.sourceProductId);
+    if (deal.sourceStoreId) params.set(`${side}SourceStoreId`, deal.sourceStoreId);
+  }
+  return params.toString();
 }
 
 export function buildSupermarketShowdownCase(
@@ -431,12 +511,7 @@ export async function issueDealDetectiveChallenge(
   accessToken: string | null = null,
   signal?: AbortSignal,
 ): Promise<DealDetectiveQuizChallenge> {
-  const params = new URLSearchParams({
-    leftDealKey: quizCase.left.dealKey,
-    rightDealKey: quizCase.right.dealKey,
-    questionKind: quizCase.questionKind ?? "real",
-  });
-  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, {
+  const response = await fetch(`/api/deal-detective/quiz?${dealDetectiveQuizQuery(quizCase)}`, {
     cache: "no-store",
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     signal,
@@ -619,11 +694,6 @@ function sortedCandidates(
     .sort((left, right) => left.dealKey.localeCompare(right.dealKey));
 }
 
-type DealDetectivePair = {
-  real: Omit<DealDetectiveQuizCandidate, "side">;
-  dodgy: Omit<DealDetectiveQuizCandidate, "side">;
-};
-
 type DealDetectiveCandidate = Omit<DealDetectiveQuizCandidate, "side">;
 
 function indexCandidatesByCategory(
@@ -638,50 +708,78 @@ function indexCandidatesByCategory(
   return indexed;
 }
 
-function findPairsInCategory(
+function visitPairsInCategory(
   realCandidatesByCategory: ReadonlyMap<string, readonly DealDetectiveCandidate[]>,
   dodgyCandidatesByCategory: ReadonlyMap<string, readonly DealDetectiveCandidate[]>,
   category: string,
-): DealDetectivePair[] {
+  visit: (real: DealDetectiveCandidate, dodgy: DealDetectiveCandidate) => boolean | void,
+): boolean {
   const realCandidatesInCategory = realCandidatesByCategory.get(category) ?? [];
   const dodgyCandidatesInCategory = dodgyCandidatesByCategory.get(category) ?? [];
-  const pairs: DealDetectivePair[] = [];
   for (const real of realCandidatesInCategory) {
     for (const dodgy of dodgyCandidatesInCategory) {
-      if (dodgy.product.id !== real.product.id) pairs.push({ real, dodgy });
+      if (dodgy.product.id === real.product.id) continue;
+      if (visit(real, dodgy) === true) return true;
     }
   }
-  return pairs;
+  return false;
 }
 
-function allDealDetectivePairs(
-  realCandidates: readonly Omit<DealDetectiveQuizCandidate, "side">[],
-  dodgyCandidates: readonly Omit<DealDetectiveQuizCandidate, "side">[],
+function visitDealDetectivePairs(
+  realCandidates: readonly DealDetectiveCandidate[],
+  dodgyCandidates: readonly DealDetectiveCandidate[],
   preferredCategories: readonly string[],
-): DealDetectivePair[] {
+  visit: (real: DealDetectiveCandidate, dodgy: DealDetectiveCandidate) => boolean | void,
+): void {
   const categories = preferredCategories.filter((category, index, values) => values.indexOf(category) === index);
   const realCandidatesByCategory = indexCandidatesByCategory(realCandidates);
   const dodgyCandidatesByCategory = indexCandidatesByCategory(dodgyCandidates);
-  const pairs: DealDetectivePair[] = [];
-  const seen = new Set<string>();
+  let hasPreferredPair = false;
+
+  // First establish whether the preferred categories have any pair at all.
+  // This preserves the old rule that a valid preferred category suppresses
+  // cross-category fallback, even when every preferred pair was already played.
   for (const category of categories) {
-    for (const pair of findPairsInCategory(realCandidatesByCategory, dodgyCandidatesByCategory, category)) {
-      const pairKey = `${pair.real.dealKey}|${pair.dodgy.dealKey}`;
-      if (seen.has(pairKey)) continue;
-      seen.add(pairKey);
-      pairs.push(pair);
-    }
+    if (visitPairsInCategory(realCandidatesByCategory, dodgyCandidatesByCategory, category, () => {
+      hasPreferredPair = true;
+      return true;
+    })) break;
   }
-  if (pairs.length > 0) return pairs;
+
+  if (hasPreferredPair) {
+    for (const category of categories) {
+      if (visitPairsInCategory(realCandidatesByCategory, dodgyCandidatesByCategory, category, visit)) return;
+    }
+    return;
+  }
 
   // Preserve the original safety fallback: when no preferred category has a
-  // same-category pair, any valid cross-category pair is still usable.
+  // same-category pair, any valid cross-category pair is still usable. Visit
+  // pairs in place so a 6,000 x 15 pool never allocates 90,000 objects.
   for (const real of realCandidates) {
     for (const dodgy of dodgyCandidates) {
-      if (dodgy.product.id !== real.product.id) pairs.push({ real, dodgy });
+      if (dodgy.product.id === real.product.id) continue;
+      if (visit(real, dodgy) === true) return;
     }
   }
-  return pairs;
+}
+
+function findAvailablePairAtIndex(
+  realCandidates: readonly DealDetectiveCandidate[],
+  dodgyCandidates: readonly DealDetectiveCandidate[],
+  preferredCategories: readonly string[],
+  excludedPairs: ReadonlySet<string>,
+  targetIndex: number,
+): { real: DealDetectiveCandidate; dodgy: DealDetectiveCandidate } | null {
+  let currentIndex = 0;
+  let selectedPair: { real: DealDetectiveCandidate; dodgy: DealDetectiveCandidate } | null = null;
+  visitDealDetectivePairs(realCandidates, dodgyCandidates, preferredCategories, (real, dodgy) => {
+    if (excludedPairs.has(dealDetectivePairKey(real.dealKey, dodgy.dealKey))) return;
+    if (currentIndex++ !== targetIndex) return;
+    selectedPair = { real, dodgy };
+    return true;
+  });
+  return selectedPair;
 }
 
 function buildDealDetectiveQuizCaseFromIndexes(
@@ -697,11 +795,21 @@ function buildDealDetectiveQuizCaseFromIndexes(
   if (realCandidates.length === 0 || dodgyCandidates.length === 0) return null;
 
   const excludedPairs = new Set(excludedPairKeys);
-  const pairs = allDealDetectivePairs(realCandidates, dodgyCandidates, preferredCategories)
-    .filter((pair) => !excludedPairs.has(dealDetectivePairKey(pair.real.dealKey, pair.dodgy.dealKey)));
-  if (pairs.length === 0) return null;
   const safeRotationIndex = Number.isSafeInteger(rotationIndex) && rotationIndex >= 0 ? rotationIndex : 0;
-  const pair = pairs[safeRotationIndex % pairs.length];
+  let pair: { real: DealDetectiveCandidate; dodgy: DealDetectiveCandidate } | null;
+
+  if (safeRotationIndex === 0) {
+    pair = findAvailablePairAtIndex(realCandidates, dodgyCandidates, preferredCategories, excludedPairs, 0);
+  } else {
+    let availablePairCount = 0;
+    visitDealDetectivePairs(realCandidates, dodgyCandidates, preferredCategories, (real, dodgy) => {
+      if (!excludedPairs.has(dealDetectivePairKey(real.dealKey, dodgy.dealKey))) availablePairCount += 1;
+    });
+    pair = availablePairCount > 0
+      ? findAvailablePairAtIndex(realCandidates, dodgyCandidates, preferredCategories, excludedPairs, safeRotationIndex % availablePairCount)
+      : null;
+  }
+  if (!pair) return null;
   const realOnLeft = safeRotationIndex % 2 === 0;
   const preferredCategory = preferredCategories.includes(pair.real.category) ? pair.real.category : null;
 
@@ -787,4 +895,77 @@ export function buildCurrentDealDetectiveQuizCase(
     rotationIndex,
     excludedPairKeys,
   );
+}
+
+/**
+ * Builds a small deterministic pool for the daily-game endpoint. The client
+ * can skip previously played pairs and apply profile category preferences
+ * without downloading or constructing every possible pair.
+ */
+export function buildCurrentDealDetectiveQuizCasePool(
+  products: readonly ProductCard[],
+  limit = 32,
+): DealDetectiveQuizCase[] {
+  const boundedLimit = Number.isSafeInteger(limit) ? Math.min(Math.max(limit, 0), 64) : 32;
+  if (boundedLimit === 0) return [];
+
+  const productsById = new Map<string, ProductCard>();
+  const dealsByProductAndStore = new Map<string, Map<string, DealDetectiveDealMatches>>();
+  const realDealKeys: string[] = [];
+  const dodgyDealKeys: string[] = [];
+
+  for (const product of products) {
+    if (!productsById.has(product.id)) {
+      productsById.set(product.id, product);
+      dealsByProductAndStore.set(product.id, indexProductDeals(product, realDealKeys, dodgyDealKeys));
+      continue;
+    }
+    for (const deal of product.currentDeals) {
+      if (!deal.isOnSpecial) continue;
+      if (deal.dealType === "Real Deal") realDealKeys.push(dealKeyFor(product, deal));
+      if (deal.dealType === "Dodgy Deal") dodgyDealKeys.push(dealKeyFor(product, deal));
+    }
+  }
+
+  const realCandidates = sortedCandidates(productsById, dealsByProductAndStore, realDealKeys, "real");
+  const dodgyCandidates = sortedCandidates(productsById, dealsByProductAndStore, dodgyDealKeys, "dodgy");
+  if (realCandidates.length === 0 || dodgyCandidates.length === 0) return [];
+
+  const cases: DealDetectiveQuizCase[] = [];
+  const seenPairs = new Set<string>();
+  const dodgyCategories = new Set(dodgyCandidates.map((candidate) => candidate.category));
+  const sharedCategories = [...new Set(realCandidates.map((candidate) => candidate.category))]
+    .filter((category) => dodgyCategories.has(category))
+    .sort((left, right) => left.localeCompare(right));
+  const categoryCounts = new Map<string, number>();
+  const categoryLimit = sharedCategories.length > 0
+    ? Math.max(1, Math.ceil(boundedLimit / sharedCategories.length))
+    : boundedLimit;
+  const addCase = (real: DealDetectiveCandidate, dodgy: DealDetectiveCandidate, respectCategoryLimit: boolean): boolean => {
+    const category = real.category === dodgy.category ? real.category : null;
+    if (respectCategoryLimit && category && (categoryCounts.get(category) ?? 0) >= categoryLimit) return false;
+    const pairKey = dealDetectivePairKey(real.dealKey, dodgy.dealKey);
+    if (seenPairs.has(pairKey)) return false;
+    seenPairs.add(pairKey);
+    if (category) categoryCounts.set(category, (categoryCounts.get(category) ?? 0) + 1);
+    const realOnLeft = cases.length % 2 === 0;
+    cases.push({
+      category,
+      left: { ...(realOnLeft ? real : dodgy), side: "left" },
+      right: { ...(realOnLeft ? dodgy : real), side: "right" },
+    });
+    return cases.length >= boundedLimit;
+  };
+
+  // Spread the compact pool across available categories first so a profile's
+  // preferred category can still be honored on the client.
+  visitDealDetectivePairs(realCandidates, dodgyCandidates, sharedCategories, (real, dodgy) => (
+    addCase(real, dodgy, true)
+  ));
+  if (cases.length < boundedLimit) {
+    visitDealDetectivePairs(realCandidates, dodgyCandidates, sharedCategories, (real, dodgy) => (
+      addCase(real, dodgy, false)
+    ));
+  }
+  return cases;
 }

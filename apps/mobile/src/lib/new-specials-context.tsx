@@ -8,6 +8,7 @@ import { useAuthStatus } from "./auth-context";
 import { useSearchCatalogue } from "./search-context";
 import {
   buildCurrentDealDetectiveQuizCase,
+  dealDetectiveQuizQuery,
   buildDealDetectiveQuizCase,
   buildSupermarketShowdownCase,
   dealDetectivePairKey,
@@ -16,6 +17,7 @@ import {
   createStoredDealDetectiveCase,
   dealDetectivePairKeyForCase,
   loadDealDetectiveHistory,
+  loadDealDetectiveQuizCasePool,
   nextDealDetectiveCaseNumber,
   readStoredDealDetectiveCase,
   readStoredDealDetectivePairKeys,
@@ -26,12 +28,13 @@ import {
   writeStoredDealDetectivePlayedState,
   writeDailyGamePlayed,
   type DealDetectiveQuizCase,
+  type DealDetectiveQuizCasePool,
   type DealDetectiveQuestionKind,
   type DailyDetectiveGameType,
   type SupermarketShowdownCase,
   type StoredDealDetectiveCase,
 } from "./deal-detective-quiz";
-import { useDailyGameAvailability } from "./daily-game-availability";
+import { DAILY_GAME_CASE_POOL_REFRESH_EVENT, useDailyGameAvailability } from "./daily-game-availability";
 import { newZealandGameDate } from "./daily-game-date";
 import {
   clearNewSpecialsPending,
@@ -222,6 +225,10 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const [playedPairHistoryReady, setPlayedPairHistoryReady] = useState(false);
   const [dailyGameDate, setDailyGameDate] = useState(() => newZealandGameDate());
   const [dailyHistoryRetryCount, setDailyHistoryRetryCount] = useState(0);
+  const [publishedQuizCasePool, setPublishedQuizCasePool] = useState<DealDetectiveQuizCasePool | null>(null);
+  const [dailyCasePoolLoading, setDailyCasePoolLoading] = useState(true);
+  const [casePoolRefreshCount, setCasePoolRefreshCount] = useState(0);
+  const publishedQuizCasePoolRef = useRef<DealDetectiveQuizCasePool | null>(null);
   const [localDailyGameState, setLocalDailyGameState] = useState<{ scope: string | null; gameDate: string; gameTypes: DailyDetectiveGameType[] }>({ scope: null, gameDate: "", gameTypes: [] });
   const [serverDailyGameState, setServerDailyGameState] = useState<{ scope: string | null; gameDate: string; gameTypes: DailyDetectiveGameType[]; ready: boolean }>({ scope: null, gameDate: "", gameTypes: [], ready: false });
   const [now] = useState(() => Date.now());
@@ -236,8 +243,11 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const [didYouKnowLaunchSeed, setDidYouKnowLaunchSeed] = useState<number | null>(null);
   const suppressionReachedHomeRef = useRef(false);
   const suppressionSawSignedOutScopeRef = useRef(false);
+  const dailyGameTimingKeyRef = useRef(`dd:daily-game:available:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`);
+  const dailyGameReadyMeasuredRef = useRef(false);
 
   useEffect(() => {
+    if (typeof performance !== "undefined") performance.mark(`${dailyGameTimingKeyRef.current}:start`);
     const refreshGameDate = () => setDailyGameDate(newZealandGameDate());
     const intervalId = window.setInterval(refreshGameDate, 30_000);
     window.addEventListener("focus", refreshGameDate);
@@ -245,6 +255,49 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       window.clearInterval(intervalId);
       window.removeEventListener("focus", refreshGameDate);
     };
+  }, []);
+
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (casePoolRefreshCount === 0 && cataloguePublicationKey && publishedQuizCasePoolRef.current?.publicationKey === cataloguePublicationKey) {
+      setDailyCasePoolLoading(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timingKey = `dd:daily-game:case-pool:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+    if (typeof performance !== "undefined") performance.mark(`${timingKey}:start`);
+    setDailyCasePoolLoading(true);
+    void loadDealDetectiveQuizCasePool(cataloguePublicationKey, controller.signal)
+      .then((pool) => {
+        if (controller.signal.aborted) return;
+        publishedQuizCasePoolRef.current = pool;
+        setPublishedQuizCasePool(pool);
+        if (typeof performance !== "undefined") {
+          try {
+            const endMark = `${timingKey}:ready`;
+            performance.mark(endMark);
+            performance.measure("dd:daily-game:case-pool-ready", `${timingKey}:start`, endMark);
+            performance.clearMarks(`${timingKey}:start`);
+            performance.clearMarks(endMark);
+          } catch {
+            // Timing is diagnostic only; game availability must not depend on it.
+          }
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPublishedQuizCasePool(null);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setDailyCasePoolLoading(false);
+      });
+    return () => controller.abort();
+  }, [casePoolRefreshCount, cataloguePublicationKey]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    const refreshCasePool = () => setCasePoolRefreshCount((count) => count + 1);
+    window.addEventListener(DAILY_GAME_CASE_POOL_REFRESH_EVENT, refreshCasePool);
+    return () => window.removeEventListener(DAILY_GAME_CASE_POOL_REFRESH_EVENT, refreshCasePool);
   }, []);
 
   useEffect(() => {
@@ -525,6 +578,35 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     () => (shouldBuildCurrentQuizCase && storageReady && products.length > 0 ? buildCurrentQuizCase() : null),
     [buildCurrentQuizCase, products.length, shouldBuildCurrentQuizCase, storageReady],
   );
+  const currentFastCasePool = !publishedQuizCasePool
+    ? null
+    : !cataloguePublicationKey || publishedQuizCasePool.publicationKey === cataloguePublicationKey
+      ? publishedQuizCasePool
+      : Number.isFinite(Number(publishedQuizCasePool.publicationKey))
+        && Number.isFinite(Number(cataloguePublicationKey))
+        && Number(publishedQuizCasePool.publicationKey) >= Number(cataloguePublicationKey)
+        ? publishedQuizCasePool
+        : null;
+  const fastQuizCase = useMemo(() => {
+    if (!currentFastCasePool?.cases.length) return null;
+    const unplayedCases = currentFastCasePool.cases.filter((quizCase) => (
+      !playedPairKeys.includes(dealDetectivePairKey(quizCase.left.dealKey, quizCase.right.dealKey))
+    ));
+    const preferredCategories = profile?.preferred_categories ?? [];
+    const preferredCase = preferredCategories.length
+      ? unplayedCases.find((quizCase) => quizCase.category && preferredCategories.includes(quizCase.category))
+      : null;
+    const selectedCase = preferredCase ?? unplayedCases[0] ?? null;
+    if (!selectedCase) return null;
+    const previousQuestionKind = storedDetectiveCase?.quizCase.questionKind ?? detectiveCasePlayedQuestionKind;
+    return {
+      ...selectedCase,
+      caseNumber: storedDetectiveCase?.publicationKey === currentFastCasePool.publicationKey
+        ? storedDetectiveCase.quizCase.caseNumber
+        : 1,
+      questionKind: previousQuestionKind ? alternateQuestionKind(previousQuestionKind) : "real",
+    };
+  }, [currentFastCasePool, detectiveCasePlayedQuestionKind, playedPairKeys, profile?.preferred_categories, storedDetectiveCase]);
   const localDailyGameStateReady = Boolean(
     storageReady
     && localDailyGameState.scope === scope
@@ -742,18 +824,26 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   // A valid case can be recovered from the current catalogue even when an
   // earlier render missed the localStorage write. Do not recreate a case that
   // this account has already answered for the current publication.
-  const canCreateDetectiveCaseOnDemand = Boolean(currentQuizCase && storageReady && accountGameHistoryReady && playedPairHistoryReady);
+  const canCreateDetectiveCaseOnDemand = Boolean((currentQuizCase || fastQuizCase) && storageReady && accountGameHistoryReady && playedPairHistoryReady);
   const detectiveCasePlayedForCurrentPublication = Boolean(
-    detectiveCase
-    && cataloguePublicationKey
-    && detectiveCasePlayedPublicationKey === cataloguePublicationKey
+    (detectiveCase || fastQuizCase)
+    && (currentFastCasePool?.publicationKey ?? cataloguePublicationKey)
+    && detectiveCasePlayedPublicationKey === (currentFastCasePool?.publicationKey ?? cataloguePublicationKey)
   );
-  const candidateCase = detectiveCasePlayedForCurrentPublication ? currentQuizCase : detectiveCase ?? currentQuizCase;
+  const activePublicationKey = currentFastCasePool?.publicationKey ?? cataloguePublicationKey;
+  const storedCaseMatchesPublication = Boolean(detectiveCase && (
+    !activePublicationKey || storedDetectiveCase?.publicationKey === activePublicationKey
+  ));
+  const candidateCase = detectiveCasePlayedForCurrentPublication
+    ? fastQuizCase ?? currentQuizCase
+    : storedCaseMatchesPublication
+      ? detectiveCase ?? fastQuizCase ?? currentQuizCase
+      : fastQuizCase ?? currentQuizCase;
   // Start verifying as soon as local state and a candidate are ready. The
   // challenge endpoint checks today's server completion itself, so waiting
   // for the full pair-history response here would serialize two network trips.
   const detectiveQuery = dailyGameValidationReady && !completedDailyGameTypes.has("deal-detective") && candidateCase
-    ? new URLSearchParams({ leftDealKey: candidateCase.left.dealKey, rightDealKey: candidateCase.right.dealKey, questionKind: candidateCase.questionKind ?? "real" }).toString()
+    ? dealDetectiveQuizQuery(candidateCase)
     : null;
   const showdownQuery = dailyGameValidationReady && !completedDailyGameTypes.has("supermarket-showdown") && showdownCase
     ? new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString()
@@ -767,7 +857,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     detectiveAvailability.ready
     && dailyGameValidationReady
     && !completedDailyGameTypes.has("deal-detective")
-    && (detectiveCase || canCreateDetectiveCaseOnDemand),
+    && (storedCaseMatchesPublication || canCreateDetectiveCaseOnDemand),
   );
   const canOpenSupermarketShowdown = Boolean(
     showdownAvailability.ready
@@ -778,12 +868,26 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     && showdownCase,
   );
   const canOpenDailyGames = canOpenDetectiveCase || canOpenSupermarketShowdown;
+  useEffect(() => {
+    if (!canOpenDailyGames || dailyGameReadyMeasuredRef.current || typeof performance === "undefined") return;
+    try {
+      const endMark = `${dailyGameTimingKeyRef.current}:ready`;
+      performance.mark(endMark);
+      performance.measure("dd:daily-game:fully-available", `${dailyGameTimingKeyRef.current}:start`, endMark);
+      performance.clearMarks(`${dailyGameTimingKeyRef.current}:start`);
+      performance.clearMarks(endMark);
+      dailyGameReadyMeasuredRef.current = true;
+    } catch {
+      // Timing is diagnostic only; game availability must not depend on it.
+    }
+  }, [canOpenDailyGames]);
   const hasLocallyUnplayedDailyGame = !completedDailyGameTypes.has("deal-detective")
     || !completedDailyGameTypes.has("supermarket-showdown");
   const dailyGamesPreparing = Boolean(
     !canOpenDailyGames
     && (
       (hasLocallyUnplayedDailyGame && (loadingProducts || !storageReady || !localDailyGameStateReady))
+      || (dailyCasePoolLoading && !candidateCase && !completedDailyGameTypes.has("deal-detective"))
       || (candidateCase
         && !completedDailyGameTypes.has("deal-detective")
         && (detectiveAvailability.loading
@@ -818,21 +922,22 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
 
   const requestDetectiveCaseOpen = useCallback(() => {
     if (!canOpenDetectiveCase) return;
-    if (detectiveCase) {
+    if (storedCaseMatchesPublication && detectiveCase) {
       setDetectiveCaseOpenRequested(true);
       return;
     }
-    if (!currentQuizCase || !playedPairHistoryReady || !scope || !storageReady || completedDailyGameTypes.has("deal-detective")) return;
+    const quizCaseToPersist = candidateCase ?? currentQuizCase;
+    if (!quizCaseToPersist || !playedPairHistoryReady || !scope || !storageReady || completedDailyGameTypes.has("deal-detective")) return;
 
     // The normal reconciliation effect persists a case as soon as the
     // catalogue marker is ready. This on-demand path covers a cold profile
     // menu tap before that marker has arrived, and recovers cases from older
     // builds that left no case in localStorage.
     const nextCaseNumber = nextDealDetectiveCaseNumber(scope);
-    const nextQuizCase = currentQuizCase;
+    const nextQuizCase = { ...quizCaseToPersist, caseNumber: nextCaseNumber };
     if (!nextQuizCase) return;
     const nextCase = createStoredDealDetectiveCase(
-      cataloguePublicationKey ?? "anonymous-test-case",
+      currentFastCasePool?.publicationKey ?? cataloguePublicationKey ?? "anonymous-test-case",
       nextQuizCase,
       Date.now() + NEW_SPECIALS_PENDING_TTL_MS,
       nextQuizCase.questionKind ?? "real",
@@ -842,7 +947,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     clearStoredDealDetectivePlayedState(scope);
     setStored((current) => ({ ...current, detectiveCase: nextCase, detectiveCasePlayedPublicationKey: null, detectiveCasePlayedQuestionKind: null }));
     setDetectiveCaseOpenRequested(true);
-  }, [canOpenDetectiveCase, cataloguePublicationKey, completedDailyGameTypes, currentQuizCase, detectiveCase, playedPairHistoryReady, scope, storageReady]);
+  }, [canOpenDetectiveCase, cataloguePublicationKey, candidateCase, completedDailyGameTypes, currentFastCasePool, currentQuizCase, detectiveCase, playedPairHistoryReady, scope, storageReady, storedCaseMatchesPublication]);
 
   const consumeOpenRequest = useCallback(() => {
     setOpenRequested(false);
@@ -864,7 +969,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     if (!scope || !storageReady) return;
     const quizCaseToRecord = storedDetectiveCase?.quizCase ?? playedQuizCase;
     if (!quizCaseToRecord) return;
-    const playedPublicationKey = storedDetectiveCase?.publicationKey ?? cataloguePublicationKey ?? "anonymous-test-case";
+    const playedPublicationKey = storedDetectiveCase?.publicationKey ?? publishedQuizCasePool?.publicationKey ?? cataloguePublicationKey ?? "anonymous-test-case";
     const playedQuestionKind = quizCaseToRecord.questionKind ?? "real";
     const playedPairKey = dealDetectivePairKeyForCase(quizCaseToRecord);
     const nextPlayedPairKeys = [...new Set([...playedPairKeys, playedPairKey])];
@@ -875,7 +980,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     clearStoredDealDetectiveCase(scope);
     setStored((current) => ({ ...current, detectiveCase: null, detectiveCasePlayedPublicationKey: playedPublicationKey, detectiveCasePlayedQuestionKind: playedQuestionKind }));
     setDetectiveCaseOpenRequested(false);
-  }, [cataloguePublicationKey, markDailyGamePlayed, playedPairKeys, scope, storageReady, storedDetectiveCase]);
+  }, [cataloguePublicationKey, markDailyGamePlayed, playedPairKeys, publishedQuizCasePool, scope, storageReady, storedDetectiveCase]);
 
   const markSupermarketShowdownPlayed = useCallback((caseResult: SupermarketShowdownCase) => {
     if (!scope || !storageReady) return;

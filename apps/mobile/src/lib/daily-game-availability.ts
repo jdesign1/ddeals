@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, rememberVerifiedDailyGameChallenge } from "./daily-game-challenge";
 
 export const DAILY_GAME_UNAVAILABLE_EVENT = "dd-daily-game-unavailable";
+export const DAILY_GAME_CASE_POOL_REFRESH_EVENT = "dd-daily-game-case-pool-refresh";
 const DAILY_GAME_RECHECK_EVENT = "dd-daily-game-recheck";
 interface DailyGameAvailabilityState {
   key: string | null;
@@ -26,6 +27,10 @@ export function recheckDailyGameAvailability(query: string) {
   window.dispatchEvent(new CustomEvent(DAILY_GAME_RECHECK_EVENT, { detail: query }));
 }
 
+function requestCasePoolRefresh() {
+  window.dispatchEvent(new Event(DAILY_GAME_CASE_POOL_REFRESH_EVENT));
+}
+
 /** Only advertise a case after the server validates this exact pair and answer. */
 export function useDailyGameAvailability(query: string | null, expectedSide: string, scopeKey: string, accessToken: string | null): { ready: boolean; loading: boolean } {
   const key = JSON.stringify([query, expectedSide, scopeKey]);
@@ -36,6 +41,7 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
     let controller: AbortController | null = null;
     let retryTimer: number | null = null;
     let retryAttempt = 0;
+    let lastCasePoolRefreshAt = 0;
     const clearRetry = () => {
       if (retryTimer === null) return;
       window.clearTimeout(retryTimer);
@@ -53,6 +59,21 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
       const request = new AbortController();
       controller = request;
       setAvailability({ key, status: "loading" });
+      const gameType = query.includes("gameType=supermarket-showdown") ? "showdown" : "deal-detective";
+      const timingKey = `dd:daily-game:${gameType}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+      const finishTiming = (outcome: "ready" | "unavailable") => {
+        if (typeof performance === "undefined") return;
+        try {
+          const endMark = `${timingKey}:${outcome}`;
+          performance.mark(endMark);
+          performance.measure(`dd:daily-game:${gameType}:${outcome}`, `${timingKey}:start`, endMark);
+          performance.clearMarks(`${timingKey}:start`);
+          performance.clearMarks(endMark);
+        } catch {
+          // Timing is diagnostic only; availability must not depend on it.
+        }
+      };
+      if (typeof performance !== "undefined") performance.mark(`${timingKey}:start`);
       void fetch(`/api/deal-detective/quiz?${query}`, {
         cache: "no-store",
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
@@ -70,17 +91,32 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
             if (isQuizChallengeFresh(challenge)) {
               retryAttempt = 0;
               rememberVerifiedDailyGameChallenge(query, expectedSide, accessToken, challenge);
+              finishTiming("ready");
               setAvailability({ key, status: "ready" });
               return;
             }
           }
           const message = typeof data?.error === "string" ? data.error.toLowerCase() : "";
+          if (gameType === "deal-detective" && response.status === 409 && message.includes("game has updated")) {
+            // Keep the same query retrying, but re-fetch the case pool only
+            // once per CDN window so a stale version marker can expire without
+            // creating a refresh request on every backoff attempt.
+            if (Date.now() - lastCasePoolRefreshAt >= 30_000) {
+              lastCasePoolRefreshAt = Date.now();
+              requestCasePoolRefresh();
+            }
+            retry();
+            return;
+          }
           if (response.ok || response.status >= 500 || response.status === 429
             || (response.status === 409 && !message.includes("played this game today"))) {
             retry();
             return;
           }
-          if (!request.signal.aborted) setAvailability({ key, status: "unavailable" });
+          if (!request.signal.aborted) {
+            finishTiming("unavailable");
+            setAvailability({ key, status: "unavailable" });
+          }
         })
         .catch(() => {
           if (!request.signal.aborted) retry();

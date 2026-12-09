@@ -1587,9 +1587,24 @@ export async function fetchPriceHistory90d(
 export async function validateCurrentDeal(
   config: SupabaseRestConfig,
   productId: string,
-  storeId: string
+  storeId: string,
+  options: { forceRefresh?: boolean } = {},
 ): Promise<CurrentDealValidationResult> {
   const key = `${config.url}::${productId}::${storeId}`;
+  if (options.forceRefresh) {
+    const row = await fetchTargetedDealRow(config, productId, storeId);
+    const entry = __targetedDealValidations.get(key) ?? {
+      promise: null,
+      lastValidatedAt: null,
+      row: null,
+    };
+    entry.promise = null;
+    entry.lastValidatedAt = Date.now();
+    entry.row = row;
+    __targetedDealValidations.set(key, entry);
+    return { row, refreshed: true, throttled: false, retryAfterMs: 0 };
+  }
+
   const existing = __targetedDealValidations.get(key);
   if (existing?.promise) return existing.promise;
 
