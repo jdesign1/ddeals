@@ -4,9 +4,10 @@ import { memo, useCallback, useEffect, useState } from "react";
 import WinkMascot from "@/components/WinkMascot";
 import QuickCategoryPills from "@/components/QuickCategoryPills";
 import { subscribeToHomeSearchDocked } from "@/lib/scroll-events";
-import { useSearchInput, useSearchNavigation } from "@/lib/search-context";
+import { useSearchCatalogue, useSearchInput, useSearchNavigation } from "@/lib/search-context";
 
 function HomeSearchLanding() {
+  const { products } = useSearchCatalogue();
   const { query, setQuery, openSearch } = useSearchInput();
   const { openSearchForFilter } = useSearchNavigation();
   const [isDocked, setIsDocked] = useState(false);
@@ -18,7 +19,7 @@ function HomeSearchLanding() {
   }, [openSearchForFilter]);
 
   return (
-    <section className="bg-stone-100 px-5 pb-5 pt-5" aria-label="Search current specials">
+    <section className="bg-stone-100 px-5 pb-10 pt-10" aria-label="Search current specials">
       <div className="relative">
         <label
           data-home-search-dock-target
@@ -46,7 +47,7 @@ function HomeSearchLanding() {
         </label>
       </div>
 
-      <QuickCategoryPills onSelect={handleCategorySelect} className="mt-4" />
+      <QuickCategoryPills products={products} onSelect={handleCategorySelect} className="mt-4" />
     </section>
   );
 }

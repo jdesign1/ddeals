@@ -239,7 +239,6 @@ export default function AppHeader({
   }, [openSearchForFilter]);
 
   const isHomeRoute = pathname === "/";
-  const isHomeLandingHeader = isHomeRoute && !isHomeSearchDocked;
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
   const searchControl = (
     <label data-onboarding="search-bar" className="dd-search-control flex h-11 min-w-0 flex-1 items-center rounded-full border border-stone-300 bg-white px-4 text-left transition-colors focus-within:border-stone-900">
@@ -308,7 +307,8 @@ export default function AppHeader({
               )}
             </>
           ) : (
-            <div aria-hidden={refreshStatus !== null} className={`flex min-w-0 items-center gap-2.5 ${isHomeLandingHeader ? "w-full justify-end" : "flex-1"}`}>
+            <div aria-hidden={refreshStatus !== null} className={`flex min-w-0 items-center gap-2.5 ${isHomeRoute ? "w-full" : "flex-1"}`}>
+              {profileButton}
               <AnimatePresence initial={false}>
                 {isDockedHomeHeader && (
                   <motion.div
@@ -323,7 +323,6 @@ export default function AppHeader({
                   </motion.div>
                 )}
               </AnimatePresence>
-              {profileButton}
               {!isHomeRoute && searchControl}
               {isWatchlist && (
                 <button

@@ -1587,7 +1587,7 @@ export default function FullScreenSearch() {
                     <p className="dd-type-secondary text-center text-stone-500">
                       Search current specials or browse a popular category.
                     </p>
-                    <QuickCategoryPills onSelect={handleCategoryBrowseSelect} className="mt-4" />
+                    <QuickCategoryPills products={products} onSelect={handleCategoryBrowseSelect} className="mt-4" />
                   </div>
                 )}
               </div>
