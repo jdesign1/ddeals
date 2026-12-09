@@ -385,3 +385,24 @@ function isHouseholdCategory(segments: string[]): boolean {
 export function productMatchesCategoryBrowseIntent(product: ProductCard, intent: CategoryBrowseIntent | null): boolean {
   return intent?.matchesProduct(product) ?? false;
 }
+
+/**
+ * Ranks an already-matched product by how directly its category supports a
+ * category browse. A product filed under the requested category comes before
+ * one included only because its title mentions the category word.
+ */
+export function getCategoryBrowseMatchStrength(product: ProductCard, intent: CategoryBrowseIntent | null): number {
+  if (!intent || !intent.matchesProduct(product)) return 0;
+
+  const phrases = [...new Set([intent.label, ...intent.aliases].map(normalize).filter(Boolean))];
+  const segments = categorySegments(product);
+  const categoryTokens = new Set(segments.flatMap((segment) => segment.split(" ")));
+
+  if (segments.some((segment) => phrases.includes(segment))) return 3;
+  if (phrases.some((phrase) => phrase.split(" ").every((token) => categoryTokens.has(token)))) return 2.5;
+
+  const productName = normalize(product.name);
+  if (phrases.some((phrase) => productName === phrase)) return 2;
+  if (phrases.some((phrase) => productName.startsWith(`${phrase} `))) return 1.5;
+  return 1;
+}

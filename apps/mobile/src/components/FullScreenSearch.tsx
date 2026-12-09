@@ -62,6 +62,7 @@ import {
   buildCategoryBrowseSummary,
   findCategoryBrowseIntent,
   findCategoryBrowseSuggestion,
+  getCategoryBrowseMatchStrength,
   productMatchesCategoryBrowseIntent,
   type CategoryBrowseSummary,
 } from "@/lib/category-browse";
@@ -192,12 +193,17 @@ interface SearchResultEntry {
   matchingDeals: CurrentDeal[];
   bestDeal: CurrentDeal;
   relevance: number;
+  categoryMatchStrength: number;
   latestStart: number;
   hasNewSpecial: boolean;
 }
 
 type PopularSortBy = CheckDealsSortBy;
-type ResultsSortBy = CheckDealsSortBy;
+type ResultsSortBy = CheckDealsSortBy | "relevance";
+const RESULTS_SORT_OPTIONS = [
+  { value: "relevance", label: "Best match" },
+  ...CHECK_DEALS_SORT_OPTIONS,
+];
 
 // `CATEGORY_SECTIONS` promoted to `@dodgey-deals/shared` (`deal-detail.ts`)
 // 2026-08-21 once Home's Trending tab needed the identical section list for
@@ -496,7 +502,7 @@ export default function FullScreenSearch() {
   // Seed both search views from the shared filter. The New Specials launch
   // modal can open this overlay already filtered to Real or Dodgy deals,
   // before the overlay has had a prior open/close cycle to reset its sort.
-  const [resultsSortBy, setResultsSortBy] = useState<ResultsSortBy>(() => getDefaultDealSort(dealFilter));
+  const [resultsSortBy, setResultsSortBy] = useState<ResultsSortBy>("relevance");
   // The selected deal filter is shared with Check Deals through
   // SearchProvider, so switching screens keeps the same tab selected and
   // applies the same filter to both surfaces.
@@ -526,7 +532,7 @@ export default function FullScreenSearch() {
       setSessionNewSpecialDealKeys(freshNewDealKeys?.length ? [...freshNewDealKeys] : null);
       const initialSort = searchSortOverride ?? getDefaultDealSort(dealFilter);
       setPopularSortBy(initialSort);
-      setResultsSortBy(initialSort);
+      setResultsSortBy(searchSortOverride ?? "relevance");
       const initialCategoryFilter = searchCategoryOverride ? [searchCategoryOverride] : [];
       setPopularCategoryFilter(initialCategoryFilter);
       setResultsCategoryFilter(initialCategoryFilter);
@@ -548,7 +554,7 @@ export default function FullScreenSearch() {
   const handleDealFilterChange = (filter: DealFilter) => {
     setDealFilter(filter);
     setPopularSortBy(getDefaultDealSort(filter));
-    setResultsSortBy(getDefaultDealSort(filter));
+    setResultsSortBy("relevance");
   };
 
   const resetSearchScrollForCategoryChange = useCallback(() => {
@@ -570,6 +576,13 @@ export default function FullScreenSearch() {
 
   const handleSortChange = (sortBy: CheckDealsSortBy, setSortBy: (value: CheckDealsSortBy) => void) => {
     setSortBy(sortBy);
+    const linkedFilter = getDealFilterForSort(sortBy);
+    if (linkedFilter) setDealFilter(linkedFilter);
+  };
+
+  const handleResultsSortChange = (sortBy: ResultsSortBy) => {
+    setResultsSortBy(sortBy);
+    if (sortBy === "relevance") return;
     const linkedFilter = getDealFilterForSort(sortBy);
     if (linkedFilter) setDealFilter(linkedFilter);
   };
@@ -750,7 +763,33 @@ export default function FullScreenSearch() {
       if (popularCategoryFilterSet.size > 0 && !popularCategoryFilterSet.has(category)) continue;
       sorted.push(entry);
     }
-    if (popularSortBy === "latest") {
+    const categoryStrengthByProductId = new Map<string, number>();
+    if (activeCategoryIntent) {
+      for (const entry of sorted) {
+        if (!categoryStrengthByProductId.has(entry.product.id)) {
+          categoryStrengthByProductId.set(
+            entry.product.id,
+            getCategoryBrowseMatchStrength(entry.product, activeCategoryIntent),
+          );
+        }
+      }
+    }
+    const sortByDeal = (a: PopularEntry, b: PopularEntry) => {
+      if (popularSortBy === "latest") return compareLatestSpecials(a.bestDeal, b.bestDeal);
+      if (popularSortBy === "price-asc") return a.bestDeal.price - b.bestDeal.price;
+      if (popularSortBy === "biggest-saver" || popularSortBy === "worst-dodgy") {
+        return (getDealSortScore(b.bestDeal, popularSortBy) ?? Number.NEGATIVE_INFINITY)
+          - (getDealSortScore(a.bestDeal, popularSortBy) ?? Number.NEGATIVE_INFINITY);
+      }
+      return 0;
+    };
+    if (activeCategoryIntent) {
+      sorted.sort((a, b) => {
+        const strengthDifference = (categoryStrengthByProductId.get(b.product.id) ?? 0)
+          - (categoryStrengthByProductId.get(a.product.id) ?? 0);
+        return strengthDifference || sortByDeal(a, b);
+      });
+    } else if (popularSortBy === "latest") {
       sorted.sort((a, b) => compareLatestSpecials(a.bestDeal, b.bestDeal));
     } else if (popularSortBy === "price-asc") {
       sorted.sort((a, b) => a.bestDeal.price - b.bestDeal.price);
@@ -762,7 +801,7 @@ export default function FullScreenSearch() {
       );
     }
     return sorted;
-  }, [popularSpecials, popularSortBy, popularCategoryFilterSet]);
+  }, [activeCategoryIntent, popularSpecials, popularSortBy, popularCategoryFilterSet]);
 
   const popularPageSize = dealFilter === "dodgy" ? POPULAR_PAGE_SIZE_DODGY : POPULAR_PAGE_SIZE_SPECIALS;
   const popularRevealPersistenceKey = useMemo(
@@ -806,6 +845,7 @@ export default function FullScreenSearch() {
   const sortedSearchEntries = useMemo<SearchResultEntry[]>(() => {
     if (!shouldRenderOverlay || deferredTrimmedQuery.length < 3) return [];
     const resultCategorySet = new Set(resultsCategoryFilter);
+    const categorySuggestion = findCategoryBrowseSuggestion(deferredTrimmedQuery);
     const matched: Array<SearchResultEntry & { bestPrice: number }> = [];
 
     for (const product of products) {
@@ -816,9 +856,9 @@ export default function FullScreenSearch() {
       if (matchingDeals.length === 0) continue;
       if (resultCategorySet.size > 0 && !resultCategorySet.has(groupCategory(product.category, product.name))) continue;
 
-      const bestDeal = newSpecialDealKeySet
-        ? representativeDeal(matchingDeals, resultsSortBy)
-        : cheapestDeal(matchingDeals);
+      const bestDeal = resultsSortBy === "relevance"
+        ? cheapestDeal(matchingDeals)
+        : representativeDeal(matchingDeals, resultsSortBy);
       let latestStart = Number.NEGATIVE_INFINITY;
       let hasNewSpecial = false;
       for (const deal of matchingDeals) {
@@ -832,6 +872,9 @@ export default function FullScreenSearch() {
         matchingDeals,
         bestDeal,
         relevance: getProductSearchRelevance(product, deferredTrimmedQuery),
+        categoryMatchStrength: categorySuggestion
+          ? getCategoryBrowseMatchStrength(product, categorySuggestion)
+          : 0,
         bestPrice: bestDeal.price,
         latestStart,
         hasNewSpecial,
@@ -839,6 +882,11 @@ export default function FullScreenSearch() {
     }
 
     matched.sort((a, b) => {
+      if (resultsSortBy === "relevance") {
+        const categoryDifference = b.categoryMatchStrength - a.categoryMatchStrength;
+        if (categoryDifference !== 0) return categoryDifference;
+        if (b.relevance !== a.relevance) return b.relevance - a.relevance;
+      }
       if (resultsSortBy === "price-asc") {
         const priceDifference = a.bestPrice - b.bestPrice;
         if (priceDifference !== 0) return priceDifference;
@@ -851,7 +899,11 @@ export default function FullScreenSearch() {
         );
         if (sortDifference !== 0) return sortDifference;
       }
-      if (b.relevance !== a.relevance) return b.relevance - a.relevance;
+      if (resultsSortBy === "latest") {
+        const latestDifference = b.latestStart - a.latestStart;
+        if (latestDifference !== 0) return latestDifference;
+      }
+      if (resultsSortBy !== "relevance" && b.relevance !== a.relevance) return b.relevance - a.relevance;
       const newFirst = Number(b.hasNewSpecial) - Number(a.hasNewSpecial);
       if (newFirst !== 0) return newFirst;
       return b.latestStart - a.latestStart;
@@ -965,7 +1017,7 @@ export default function FullScreenSearch() {
     setActiveCategoryIntentId(null);
     setDealFilter("all");
     setPopularSortBy(getDefaultDealSort("all"));
-    setResultsSortBy(getDefaultDealSort("all"));
+    setResultsSortBy("relevance");
     setPopularCategoryFilter([]);
     setResultsCategoryFilter([]);
     setCategorySheetTarget(null);
@@ -980,7 +1032,7 @@ export default function FullScreenSearch() {
     setActiveCategoryIntentId(intentId);
     setDealFilter("all");
     setPopularSortBy(getDefaultDealSort("all"));
-    setResultsSortBy(getDefaultDealSort("all"));
+    setResultsSortBy("relevance");
     setPopularCategoryFilter([]);
     setResultsCategoryFilter([]);
     setCategorySheetTarget(null);
@@ -1000,7 +1052,7 @@ export default function FullScreenSearch() {
     clearNewSpecialsFilter();
     setSessionNewSpecialDealKeys(null);
     setPopularSortBy(getDefaultDealSort(dealFilter));
-    setResultsSortBy(getDefaultDealSort(dealFilter));
+    setResultsSortBy("relevance");
   };
 
   const dealFilterTintClass =
@@ -1034,13 +1086,13 @@ export default function FullScreenSearch() {
         />
         <NativeSelectFilter
           value={sortBy}
-          defaultValue={getDefaultDealSort(dealFilter)}
+          defaultValue={target === "results" ? "relevance" : getDefaultDealSort(dealFilter)}
           onChange={(value) =>
             target === "results"
-              ? handleSortChange(value as ResultsSortBy, setResultsSortBy)
+              ? handleResultsSortChange(value as ResultsSortBy)
               : handleSortChange(value as PopularSortBy, setPopularSortBy)
           }
-          options={CHECK_DEALS_SORT_OPTIONS}
+          options={target === "results" ? RESULTS_SORT_OPTIONS : CHECK_DEALS_SORT_OPTIONS}
           ariaLabel="Sort deals"
           fill
         />

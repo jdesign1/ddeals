@@ -112,6 +112,7 @@ interface SearchField {
 interface IndexedProduct {
   fields: SearchField[];
   combined: string;
+  namePhrase: string;
 }
 
 const productSearchIndex = new WeakMap<object, IndexedProduct>();
@@ -125,7 +126,11 @@ function indexProduct(product: ProductSearchFields): IndexedProduct {
     { value: normalizeSearchText(product.name), tokens: tokenizeSearchText(product.name), fuzzyTokens: tokenizeForFuzzy(product.name), weight: 1.15 },
     { value: normalizeSearchText(product.category), tokens: tokenizeSearchText(product.category), fuzzyTokens: tokenizeForFuzzy(product.category), weight: 0.95 },
   ];
-  const indexed = { fields, combined: fields.map((field) => field.value).filter(Boolean).join(" ") };
+  const indexed = {
+    fields,
+    combined: fields.map((field) => field.value).filter(Boolean).join(" "),
+    namePhrase: fields[1]?.tokens.join(" ") ?? "",
+  };
   productSearchIndex.set(product as object, indexed);
   return indexed;
 }
@@ -189,6 +194,14 @@ export function getProductSearchMatch(product: ProductSearchFields, query: strin
   const resolvedMatches = matches as Array<NonNullable<(typeof matches)[number]>>;
   let score = resolvedMatches.reduce((total, match) => total + match.quality * match.fieldWeight, 0);
   const normalizedQuery = tokens.join(" ");
+  const namePhrase = indexed.namePhrase;
+
+  // Prefer a product whose name itself expresses the full query. Without
+  // this signal, broad category/brand hits and incidental title mentions can
+  // tie with the item a user is most likely looking for.
+  if (namePhrase === normalizedQuery) score += 1.5;
+  else if (namePhrase.startsWith(`${normalizedQuery} `)) score += 1;
+  else if (namePhrase.includes(normalizedQuery)) score += 0.5;
 
   // Phrase matches are especially useful for branded products and compensate
   // for metadata split across `brand` and `name`.

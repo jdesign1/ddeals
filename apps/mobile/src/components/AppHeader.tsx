@@ -258,9 +258,9 @@ export default function AppHeader({
           if (value.length > 0) openSearch();
         }}
         onFocus={openSearch}
-        aria-label="Search specials"
-        placeholder="Search specials"
-        className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-700 placeholder:text-stone-400 focus:outline-none"
+        aria-label="Search for specials"
+        placeholder="Search for specials"
+        className="mobile-zoom-safe-input h-11 min-w-0 flex-1 border-none bg-transparent p-0 font-sans text-base text-stone-800 placeholder:text-stone-500 focus:outline-none"
         enterKeyHint="search"
       />
     </motion.label>

@@ -21,6 +21,12 @@ test("brand matches are ranked ahead of incidental name/category matches", () =>
   assert.ok(getProductSearchRelevance(anchor, "Anchor") > getProductSearchRelevance(anchorFlavoured, "Anchor"));
 });
 
+test("a full product-name phrase ranks above an incidental title mention", () => {
+  const exactName = product({ name: "Milk", brand: "Other", category: "Dairy" });
+  const incidentalName = product({ name: "Biscuits with milk", brand: "Other", category: "Pantry" });
+  assert.ok(getProductSearchRelevance(exactName, "Milk") > getProductSearchRelevance(incidentalName, "Milk"));
+});
+
 test("partial words work while typing, including partial brand names", () => {
   assert.equal(productMatchesSearch(product({}), "Ancho Prot"), true);
   assert.equal(productMatchesSearch(product({}), "Prote"), true);
