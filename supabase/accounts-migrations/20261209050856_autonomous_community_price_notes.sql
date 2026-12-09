@@ -25,9 +25,10 @@ CREATE UNIQUE INDEX community_price_notes_pending_duplicate_idx
   )
   WHERE status IN ('pending', 'approved');
 
--- Resolve the existing human-review backlog using only the new rules version.
--- Older pending tips are rejected for resubmission because their text was not
--- evaluated by the strengthened rules.
+-- Resolve the existing review backlog without discarding shopper tips.
+-- Tips checked under rules_v3 can publish when their account and price data
+-- qualify. Older tips stay private and pending until their owner edits/saves;
+-- that save runs the current checks and publishes only if they pass.
 UPDATE public.community_price_notes AS note
 SET status = 'approved',
     published_at = now(),
@@ -54,21 +55,21 @@ WHERE note.status = 'pending'
   );
 
 UPDATE public.community_price_notes
-SET status = 'rejected',
-    published_at = NULL,
-    publication_method = 'automated',
-    moderation_reason = 'Automatically declined during the switch to fully automated checks.',
-    moderated_at = now(),
+SET published_at = NULL,
+    automated_approved_at = NULL,
+    moderation_reason = NULL,
+    moderated_at = NULL,
     moderated_by = NULL,
-    automated_moderation_decision = 'blocked',
-    automated_moderation_reason = coalesce(automated_moderation_reason, 'not_checked_under_rules_v3'),
+    automated_moderation_decision = 'not_checked',
+    automated_moderation_reason = 'not_checked_under_rules_v3',
     automated_moderation_provider = 'rules_v3_migration',
-    automated_moderation_checked_at = now()
+    automated_moderation_checked_at = NULL,
+    automated_moderation_mode = 'off'
 WHERE status = 'pending';
 
 DROP FUNCTION IF EXISTS public.submit_community_price_note(uuid, uuid, text, numeric, date, text, text, text, text, text, boolean);
 
-CREATE FUNCTION public.submit_community_price_note(
+CREATE OR REPLACE FUNCTION public.submit_community_price_note(
   p_author_id uuid,
   p_product_id uuid,
   p_source_store_id text,
@@ -181,7 +182,7 @@ $$;
 
 DROP FUNCTION IF EXISTS public.update_community_price_note(uuid, uuid, text, numeric, date, text, text, text, text, text);
 
-CREATE FUNCTION public.update_community_price_note(
+CREATE OR REPLACE FUNCTION public.update_community_price_note(
   p_note_id uuid,
   p_author_id uuid,
   p_source_store_id text,
@@ -439,7 +440,7 @@ BEGIN
     AND report.reporter_id <> note_author_id
     AND reporter.email_confirmed_at IS NOT NULL
     AND coalesce(reporter.is_anonymous, false) = false
-    AND reporter.created_at <= now() - interval '7 days';
+    AND report.created_at >= reporter.created_at + interval '7 days';
 
   IF trusted_report_count >= 3 THEN
     UPDATE public.community_price_notes AS note

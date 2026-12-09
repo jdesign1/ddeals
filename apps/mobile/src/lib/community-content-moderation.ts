@@ -11,7 +11,7 @@ export interface CommunityContentModerationResult {
 const BLOCK_RULES: Array<{ label: string; pattern: RegExp }> = [
   { label: "contact_details", pattern: /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/i },
   { label: "contact_details", pattern: /\b[\w.+-]+\s*(?:\[at\]|\(at\)|\s+at\s+)\s*[\w-]+\s*(?:\[dot\]|\(dot\)|\s+dot\s+)\s*(?:com|net|org|co\s*(?:\.|\[dot\]|\s+dot\s+)\s*nz|nz)\b/i },
-  { label: "contact_details", pattern: /(?:^|\s)(?:0(?:2[01279]|[3-9])|\+64\s?(?:2[01279]|[3-9]))[\s().-]*\d{3}[\s().-]*\d{4}(?:\s|$)/i },
+  { label: "contact_details", pattern: /(?:^|\s)(?:0(?:2\d|[3-9])|\+64\s?(?:2\d|[3-9]))[\s().-]*\d{3}[\s().-]*\d{4}(?:\s|$)/i },
   { label: "contact_details", pattern: /(?:^|\s)(?:0800|0508)[\s().-]*\d{3}[\s().-]*\d{3}(?:\s|$)/i },
   { label: "abusive_language", pattern: /\b(?:fuck(?:ing|ed|er)?|shit(?:ty)?|cunt|bitch|asshole|bastard)\b/i },
   { label: "explicit_content", pattern: /\b(?:porn(?:ography)?|nudes?|onlyfans|blowjob|handjob)\b/i },
