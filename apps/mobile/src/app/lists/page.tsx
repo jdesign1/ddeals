@@ -710,7 +710,7 @@ export default function ListsPage() {
 
   return (
     <main className="flex min-h-full flex-col gap-2 pb-24">
-      <div className="watchlist-top-chrome pt-2">
+      <div className="watchlist-top-chrome">
         {loadingWatchlist ? (
           <WatchlistSummarySkeleton />
         ) : (

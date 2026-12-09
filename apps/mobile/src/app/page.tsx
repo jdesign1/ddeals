@@ -1351,6 +1351,7 @@ export default function HomePage() {
               <DealDetectiveEntryCard
                 onClick={requestDailyGamesOpen}
                 title="Today’s games"
+                showEyebrow={false}
                 description={canOpenDailyGames ? "Your daily deal-spotting games" : "Preparing today’s games…"}
                 buttonLabel={canOpenDailyGames ? "Play" : "Loading"}
                 hideIcon

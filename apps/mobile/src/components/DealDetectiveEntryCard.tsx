@@ -9,6 +9,7 @@ interface DealDetectiveEntryCardProps {
   description?: string;
   buttonLabel?: string;
   eyebrow?: string;
+  showEyebrow?: boolean;
   variant?: "detective" | "showdown";
   hideIcon?: boolean;
   notificationLabel?: string;
@@ -23,6 +24,7 @@ export default function DealDetectiveEntryCard({
   description = "Earn points to rank up",
   buttonLabel = "Play",
   eyebrow = "DAILY CASE",
+  showEyebrow = true,
   variant = "detective",
   hideIcon = false,
   notificationLabel,
@@ -68,7 +70,7 @@ export default function DealDetectiveEntryCard({
         </span>
       )}
       <span className="min-w-0 flex-1 py-0.5">
-        <span className={`mb-1 block text-[0.625rem] font-extrabold uppercase tracking-[0.12em] ${accent.eyebrow}`}>{eyebrow}</span>
+        {showEyebrow && eyebrow && <span className={`mb-1 block text-[0.625rem] font-extrabold uppercase tracking-[0.12em] ${accent.eyebrow}`}>{eyebrow}</span>}
         <span className="block dd-type-control dd-type-control-strong text-stone-900">{title}</span>
         <span className="mt-0.5 block dd-type-meta leading-5 text-stone-600">{description}</span>
       </span>
