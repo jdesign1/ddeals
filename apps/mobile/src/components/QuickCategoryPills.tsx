@@ -49,7 +49,7 @@ function QuickCategoryPills({
     <section className={`min-w-0 space-y-2 ${className}`.trim()} aria-label="Quick categories">
       <h2 className="dd-type-meta dd-type-meta-strong text-stone-600">Quick categories</h2>
       <div
-        className="hide-scrollbar flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pb-1"
+        className="hide-scrollbar -mx-5 flex min-w-0 snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain px-5 pb-1"
         role="region"
         aria-label="Swipe to browse quick categories"
         tabIndex={0}
