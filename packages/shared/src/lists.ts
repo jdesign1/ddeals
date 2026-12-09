@@ -695,6 +695,23 @@ export const __listsPageCache = new Map<string, ListsPageCacheEntry>();
 const LISTS_PAGE_CACHE_TTL_MS = 60_000;
 
 /**
+ * Returns a resolved page snapshot for instant rendering on route return.
+ * It deliberately includes expired entries: callers can paint that snapshot
+ * while starting a normal `loadListsPageData(..., { forceRefresh: true })`
+ * revalidation in the background.
+ */
+export function getCachedListsPageData(
+  userId: string
+): { promise: Promise<ListsPageData>; isFresh: boolean } | null {
+  const cached = __listsPageCache.get(userId);
+  if (!cached || cached.resolvedAt === null) return null;
+  return {
+    promise: cached.promise,
+    isFresh: Date.now() - cached.resolvedAt < LISTS_PAGE_CACHE_TTL_MS,
+  };
+}
+
+/**
  * The actual composite fetch -- moved here verbatim (2026-08-20, per Jay:
  * "Can we cache the lists in a smart way? so they don't need to be loaded
  * each time you select the lists tab") from what used to be
@@ -723,21 +740,21 @@ async function loadListsPageDataUncached(
     grouped.get(item.list_id)!.push(item);
   }
 
-  const lookups = await fetchListPriceLookups(
-    config,
-    items.map((i) => i.product_id)
-  );
+  const productIds = [...new Set(items.map((item) => item.product_id))];
+  const [lookups, productRows] = await Promise.all([
+    fetchListPriceLookups(config, productIds),
+    fetchByIds<{ id: string } & ListItemProductMeta>(
+      config,
+      "products",
+      "id",
+      "id,name,brand,category,image_url,unit_size",
+      productIds
+    ),
+  ]);
   const summaries = new Map<string, ListSummary>(
     rows.map((list) => [list.id, computeListSummaryFromLookups(grouped.get(list.id) ?? [], lookups)])
   );
 
-  const productRows = await fetchByIds<{ id: string } & ListItemProductMeta>(
-    config,
-    "products",
-    "id",
-    "id,name,brand,category,image_url,unit_size",
-    [...new Set(items.map((i) => i.product_id))]
-  );
   const productMeta = new Map(
     productRows.map((p) => [
       p.id,
@@ -747,7 +764,7 @@ async function loadListsPageDataUncached(
 
   const itemCards = new Map<string, ProductCard>();
   const lowestPriceByProduct = new Map<string, ListItemLowestPrice>();
-  for (const productId of new Set(items.map((i) => i.product_id))) {
+  for (const productId of productIds) {
     const lowestPrice = lookups.cheapestByProduct.get(productId);
     if (lowestPrice) {
       lowestPriceByProduct.set(productId, {

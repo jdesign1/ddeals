@@ -444,6 +444,7 @@ export default function DealAssessmentPage() {
   const [showProductImage, setShowProductImage] = useState(false);
   const [isNavigatingBack, setIsNavigatingBack] = useState(false);
   const backNavigationStartedRef = useRef(false);
+  const backNavigationCompletedRef = useRef(false);
 
   useLayoutEffect(() => {
     if (!showProductImage) return;
@@ -498,16 +499,22 @@ export default function DealAssessmentPage() {
   // either way, so the underlying route (Home, /specials, wherever) is
   // correctly restored for if/when the user closes search normally
   // afterwards via its own back arrow.
+  const completeBackNavigation = () => {
+    if (!backNavigationStartedRef.current || backNavigationCompletedRef.current) return;
+    backNavigationCompletedRef.current = true;
+    if (returnToSearch && returnToSearch.productId === productId && returnToSearch.store === dealStore) {
+      resumeAfterDealBack();
+    }
+    router.back();
+  };
+
   const onBack = () => {
     if (backNavigationStartedRef.current) return;
     backNavigationStartedRef.current = true;
     setIsNavigatingBack(true);
-    window.setTimeout(() => {
-      if (returnToSearch && returnToSearch.productId === productId && returnToSearch.store === dealStore) {
-        resumeAfterDealBack();
-      }
-      router.back();
-    }, 280);
+    if (loadError || effectiveProducts === null || !product || !deal || !activeDeal) {
+      completeBackNavigation();
+    }
   };
   // No longer branches on `currentView` (2026-08-12, and still true after
   // the 2026-08-21 bottom-sheet -> inline-carousel change) -- "cheaper
@@ -614,6 +621,7 @@ export default function DealAssessmentPage() {
         initial={{ x: "100%" }}
         animate={{ x: isNavigatingBack || effectiveProducts === null ? "100%" : 0 }}
         transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        onAnimationComplete={completeBackNavigation}
         className={`deal-assessment-page min-h-full w-full ${isMultiStoreDeal ? "page-paper-surface" : verdictBgClass}`}
       >
       {/* No search bar on this page (2026-08-17, per Jay's ask, same day

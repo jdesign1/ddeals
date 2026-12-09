@@ -7,6 +7,7 @@ import ButtonSpinner from "@/components/ButtonSpinner";
 import {
   canonicalStoreKey,
   describeFetchError,
+  getCachedListsPageData,
   groupCategory,
   getAssessmentVerdict,
   getSearchSynonymRule,
@@ -279,9 +280,12 @@ export default function ListsPage() {
 
   const loadCachedData = useCallback(() => {
     if (!user) return;
-    loadListsPageData(requireAccountsSupabaseClient(), supabaseConfig, user.id, { forceRefresh: true })
+    const hasCachedSnapshot = getCachedListsPageData(user.id) !== null;
+    loadListsPageData(requireAccountsSupabaseClient(), supabaseConfig, user.id)
       .then(applyData)
-      .catch((loadError) => setError(describeFetchError(loadError, "We couldn't load your Watchlist.")));
+      .catch((loadError) => {
+        if (!hasCachedSnapshot) setError(describeFetchError(loadError, "We couldn't load your Watchlist."));
+      });
   }, [applyData, user]);
 
   const reload = useCallback(async (showLoading = true) => {
@@ -302,12 +306,30 @@ export default function ListsPage() {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    loadListsPageData(requireAccountsSupabaseClient(), supabaseConfig, user.id, { forceRefresh: true })
+    let freshSnapshotApplied = false;
+    const cachedSnapshot = getCachedListsPageData(user.id);
+
+    if (cachedSnapshot && !cachedSnapshot.isFresh) {
+      void cachedSnapshot.promise.then((data) => {
+        if (cancelled || freshSnapshotApplied) return;
+        applyData(data);
+        setLoadingWatchlist(false);
+      }).catch(() => {
+        // The fresh request below remains responsible for surfacing failures.
+      });
+    }
+
+    loadListsPageData(requireAccountsSupabaseClient(), supabaseConfig, user.id, {
+      forceRefresh: cachedSnapshot !== null && !cachedSnapshot.isFresh,
+    })
       .then((data) => {
-        if (!cancelled) applyData(data);
+        if (!cancelled) {
+          freshSnapshotApplied = true;
+          applyData(data);
+        }
       })
       .catch((loadError) => {
-        if (!cancelled) setError(describeFetchError(loadError, "We couldn't load your Watchlist."));
+        if (!cancelled && !cachedSnapshot) setError(describeFetchError(loadError, "We couldn't load your Watchlist."));
       })
       .finally(() => {
         if (!cancelled) setLoadingWatchlist(false);
