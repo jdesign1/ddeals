@@ -97,6 +97,8 @@ interface SearchContextValue {
       category?: string;
       categoryIntentId?: string;
       brandKey?: string;
+      browseContextTitle?: string;
+      browseContextDescription?: string;
       showNewToYouTab?: boolean;
       preserveSelectedStores?: boolean;
     },
@@ -201,6 +203,8 @@ export interface SearchOverlayContextValue {
   searchCategoryOverride: string | null;
   searchCategoryIntentOverride: string | null;
   searchBrandOverride: string | null;
+  browseContextTitle: string | null;
+  browseContextDescription: string | null;
   clearNewSpecialsFilter: () => void;
   pauseForDealNavigation: (productId: string, store: string) => void;
   finishDealNavigation: () => void;
@@ -296,6 +300,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
   const [searchCategoryOverride, setSearchCategoryOverride] = useState<string | null>(null);
   const [searchCategoryIntentOverride, setSearchCategoryIntentOverride] = useState<string | null>(null);
   const [searchBrandOverride, setSearchBrandOverride] = useState<string | null>(null);
+  const [browseContextTitle, setBrowseContextTitle] = useState<string | null>(null);
+  const [browseContextDescription, setBrowseContextDescription] = useState<string | null>(null);
   const [returnToSearch, setReturnToSearch] = useState<PendingDealReturn | null>(null);
   const [preserveSearchStateOnOpen, setPreserveSearchStateOnOpen] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -361,6 +367,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setSearchCategoryOverride(null);
     setSearchCategoryIntentOverride(null);
     setSearchBrandOverride(null);
+    setBrowseContextTitle(null);
+    setBrowseContextDescription(null);
     setPreserveSearchStateOnOpen(false);
     setFocusSearchOnOpen(true);
     setIsActive(true);
@@ -378,6 +386,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setSearchCategoryOverride(options?.category ?? null);
     setSearchCategoryIntentOverride(options?.categoryIntentId ?? null);
     setSearchBrandOverride(options?.brandKey ?? null);
+    setBrowseContextTitle(options?.browseContextTitle ?? null);
+    setBrowseContextDescription(options?.browseContextDescription ?? null);
     // The digest count spans every supermarket. Reset a previous search
     // preference here so its "View all" promise cannot land on a
     // smaller, hidden subset of the selected deals.
@@ -396,6 +406,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setSearchCategoryOverride(null);
     setSearchCategoryIntentOverride(null);
     setSearchBrandOverride(null);
+    setBrowseContextTitle(null);
+    setBrowseContextDescription(null);
     setSelectedStores(["all"]);
     setDealFilter("all");
     setFocusSearchOnOpen(true);
@@ -689,6 +701,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       searchCategoryOverride,
       searchCategoryIntentOverride,
       searchBrandOverride,
+      browseContextTitle,
+      browseContextDescription,
       clearNewSpecialsFilter,
       pauseForDealNavigation,
       finishDealNavigation,
@@ -703,6 +717,8 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       newSpecialsShowTab,
       pauseForDealNavigation,
       preserveSearchStateOnOpen,
+      browseContextTitle,
+      browseContextDescription,
       searchCategoryOverride,
       searchCategoryIntentOverride,
       searchBrandOverride,

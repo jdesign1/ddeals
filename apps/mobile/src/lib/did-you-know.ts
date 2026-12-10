@@ -29,6 +29,19 @@ export type DidYouKnowCardKind =
   | "price-drop"
   | "dodgy-alert";
 
+const DID_YOU_KNOW_BROWSE_TITLES: Record<DidYouKnowCardKind, string> = {
+  "real-saver-leader": "Top Real Savers",
+  "ninety-day-low": "At a 90-day low",
+  "historical-value": "Below usual price",
+  "fresh-deal-wave": "New specials this week",
+  "price-drop": "Cheaper than last special",
+  "dodgy-alert": "Dodgy Deals",
+};
+
+export function getDidYouKnowBrowseTitle(card: Pick<DidYouKnowCard, "kind">): string {
+  return DID_YOU_KNOW_BROWSE_TITLES[card.kind];
+}
+
 export type DidYouKnowAccent = "fair" | "neutral" | "alert";
 
 export interface DidYouKnowSearchTarget {

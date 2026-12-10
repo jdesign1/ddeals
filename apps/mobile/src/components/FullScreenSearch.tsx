@@ -348,6 +348,8 @@ export default function FullScreenSearch() {
     searchCategoryOverride,
     searchCategoryIntentOverride,
     searchBrandOverride,
+    browseContextTitle,
+    browseContextDescription,
   } = useSearchOverlay();
   const { markReviewed } = useNewSpecialsActions();
   const { digest } = useNewSpecialsData();
@@ -1517,6 +1519,17 @@ export default function FullScreenSearch() {
                   </div>
                 </div>
 
+                {browseContextTitle && (
+                  <div className={`mt-4 rounded-2xl px-4 py-3 ${dealFilter === "dodgy" ? "bg-dodgy-50" : "bg-fair-50"}`}>
+                    <h2 className={`dd-type-section truncate ${dealFilter === "dodgy" ? "text-dodgy-900" : "text-fair-900"}`}>
+                      {browseContextTitle}
+                    </h2>
+                    {browseContextDescription && (
+                      <p className="dd-type-meta mt-0.5 text-stone-600">{browseContextDescription}</p>
+                    )}
+                  </div>
+                )}
+
                 {activeBrandSummary && (
                   <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-fair-50 px-4 py-3">
                     <div className="min-w-0">
@@ -1534,7 +1547,7 @@ export default function FullScreenSearch() {
                   </div>
                 )}
 
-                {!((activeBrandSummary || activeCategoryIntent) && dealFilter === "all") && (
+                {!browseContextTitle && !((activeBrandSummary || activeCategoryIntent) && dealFilter === "all") && (
                   <div className="mt-4">
                     <DealFilterSummary filter={dealFilter} />
                   </div>
@@ -1659,9 +1672,17 @@ export default function FullScreenSearch() {
             {!loading && !error && deferredTrimmedQuery.length >= 3 && (
               <>
                 <section className="py-4 text-center">
-                  <h2 id="search-title" className="dd-type-section text-stone-900">
-                    Results for &lsquo;{deferredTrimmedQuery}&rsquo;
-                  </h2>
+                  {browseContextTitle ? (
+                    <>
+                      <h2 id="search-title" className="dd-type-section text-stone-900">{browseContextTitle}</h2>
+                      {browseContextDescription && <p className="mt-1 dd-type-meta text-stone-600">{browseContextDescription}</p>}
+                      <p className="mt-1 dd-type-secondary text-stone-600">Results for &lsquo;{deferredTrimmedQuery}&rsquo;</p>
+                    </>
+                  ) : (
+                    <h2 id="search-title" className="dd-type-section text-stone-900">
+                      Results for &lsquo;{deferredTrimmedQuery}&rsquo;
+                    </h2>
+                  )}
                 </section>
 
                 {/* One container (not split) so the sticky toolbar below

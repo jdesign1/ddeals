@@ -21,7 +21,7 @@ const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:rin
 
 function MarketWatchPanel({ stats, onBrowse, seenScope }: {
   stats: MarketWatchStats;
-  onBrowse: (target: DidYouKnowSearchTarget) => void;
+  onBrowse: (target: DidYouKnowSearchTarget, title: string, description: string) => void;
   seenScope: string;
 }) {
   const extraCategoriesId = useId();
@@ -42,7 +42,7 @@ function MarketWatchPanel({ stats, onBrowse, seenScope }: {
       setSeen(next);
       try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Browsing still works when storage is unavailable. */ }
     }
-    onBrowse(card.search);
+    onBrowse(card.search, card.title, card.description);
   }
   const empty = !stats.cheaper && !stats.lows && !stats.dodgy && !stats.categories.length;
   return (

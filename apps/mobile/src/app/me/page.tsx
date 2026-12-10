@@ -54,9 +54,14 @@ export default function MePage() {
     () => activeStatsTab === "market" && deferredStatsTab === "market" && !priceDropsLoading && !statsWaitingForCatalogue ? buildMarketWatchStats(deferredProducts, selectedStores, recentPriceDrops) : null,
     [activeStatsTab, deferredStatsTab, deferredProducts, selectedStores, recentPriceDrops, priceDropsLoading, statsWaitingForCatalogue],
   );
-  const openMarketDeals = useCallback((target: DidYouKnowSearchTarget) => {
+  const openMarketDeals = useCallback((target: DidYouKnowSearchTarget, title: string, description: string) => {
     if (!target.dealKeys?.length) return;
-    openSearchForFilter(target.filter, { ...target, focus: false });
+    openSearchForFilter(target.filter, {
+      ...target,
+      focus: false,
+      browseContextTitle: title,
+      browseContextDescription: description,
+    });
   }, [openSearchForFilter]);
 
   if (authLoading) {

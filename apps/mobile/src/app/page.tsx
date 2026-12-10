@@ -82,6 +82,7 @@ import { compareLatestSpecials } from "@/lib/special-freshness";
 import { normalizeCategoryInterests } from "@/lib/category-interests";
 import {
   buildDidYouKnowCardsWithVerdictSummary,
+  getDidYouKnowBrowseTitle,
   getDidYouKnowScope,
   type DidYouKnowCard,
   type DidYouKnowCardsWithVerdictSummary,
@@ -1331,6 +1332,8 @@ export default function HomePage() {
       sortBy: card.search.sortBy,
       dealKeys: card.search.dealKeys,
       preserveSelectedStores: card.search.preserveSelectedStores,
+      browseContextTitle: getDidYouKnowBrowseTitle(card),
+      browseContextDescription: card.supportingText,
     });
   }, [openSearchForFilter]);
 
