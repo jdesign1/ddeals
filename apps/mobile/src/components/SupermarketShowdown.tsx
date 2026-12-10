@@ -53,6 +53,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   const selectedSide: DealDetectiveQuizSide | null = selectedDealKey === showdownCase.correctDealKey ? "left" : answered ? "right" : null;
   const cheaperStore = showdownCase.leftDeal.store;
   const cheaperPrice = showdownCase.leftDeal.price;
+  const lowestChoicePrice = Math.min(...showdownCase.choices.map((deal) => deal.price));
   useEffect(() => {
     let cancelled = false;
     const historyRequests = showdownCase.choices.flatMap((deal) => {
@@ -233,8 +234,36 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                 historySeries={priceHistoryState.series}
                 selectedStore={ALL_STORES_VALUE}
                 animateOnMount
-                emphasizeStoreLegend
+                showdownLayout
               />
+              <section className="mt-4 border-t border-stone-100 pt-3" aria-labelledby="showdown-price-comparison-title">
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                  <h3 id="showdown-price-comparison-title" className="dd-type-control dd-type-control-strong text-stone-900">
+                    Today&rsquo;s prices
+                  </h3>
+                  <span className="dd-type-meta text-stone-500">Compared with the lowest</span>
+                </div>
+                <ul className="divide-y divide-stone-100">
+                  {showdownCase.choices.map((deal) => {
+                    const difference = Math.max(0, deal.price - lowestChoicePrice);
+                    const isLowest = difference < 0.005;
+                    return (
+                      <li key={deal.store} className="flex min-h-12 items-center justify-between gap-3 py-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <StoreLogoBadge store={deal.store} variant="card" decorative />
+                          <span className="truncate dd-type-secondary dd-type-secondary-strong text-stone-800">{deal.store}</span>
+                        </div>
+                        <div className="flex shrink-0 items-baseline gap-2">
+                          <span className="font-display text-base font-extrabold tabular-nums text-stone-900">{currency(deal.price)}</span>
+                          <span className={`dd-type-meta dd-type-meta-strong ${isLowest ? "text-fair-800" : "text-stone-500"}`}>
+                            {isLowest ? "Lowest" : `+${currency(difference)}`}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
               {priceHistoryState.unavailableStoreCount > 0 && priceHistoryState.series.length > 0 && (
                 <p className="mt-2 text-center dd-type-meta text-stone-500" role="status">
                   History isn’t available for {priceHistoryState.unavailableStoreCount} {priceHistoryState.unavailableStoreCount === 1 ? "supermarket" : "supermarkets"}.

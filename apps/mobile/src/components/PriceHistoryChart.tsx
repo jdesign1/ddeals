@@ -22,8 +22,8 @@ interface PriceHistoryChartProps {
   animateOnMount?: boolean;
   /** Smaller footprint for the inline deal-history card. */
   compact?: boolean;
-  /** Larger store markers for the Supermarket Showdown result screen. */
-  emphasizeStoreLegend?: boolean;
+  /** Roomier graph and larger store markers for the Showdown result screen. */
+  showdownLayout?: boolean;
 }
 
 interface ChartPoint extends PriceHistoryPoint {
@@ -125,8 +125,10 @@ function PriceHistoryChart({
   historySeries = [],
   animateOnMount = false,
   compact = false,
-  emphasizeStoreLegend = false,
+  showdownLayout = false,
 }: PriceHistoryChartProps) {
+  const plotBottom = showdownLayout ? 190 : PLOT_BOTTOM;
+  const viewBoxHeight = showdownLayout ? 246 : VIEWBOX_HEIGHT;
   const [chartNow] = useState(() => Date.now());
   const [showHistoryList, setShowHistoryList] = useState(false);
   const [chartElement, setChartElement] = useState<HTMLDivElement | null>(null);
@@ -235,7 +237,7 @@ function PriceHistoryChart({
     const time = Math.min(now, Math.max(start, new Date(point.scrapedAt).getTime()));
     return PLOT_LEFT + ((time - start) / WINDOW_MS) * (PLOT_RIGHT - PLOT_LEFT);
   };
-  const yFor = (price: number) => PLOT_BOTTOM - ((price - yMin) / yRange) * (PLOT_BOTTOM - PLOT_TOP);
+  const yFor = (price: number) => plotBottom - ((price - yMin) / yRange) * (plotBottom - PLOT_TOP);
   const coordinatesBySeries = renderedSeries.map((series) => ({
     ...series,
     coordinates: series.points.map((point) => ({ point, x: xFor(point), y: yFor(point.price) })),
@@ -288,7 +290,7 @@ function PriceHistoryChart({
           </div>
         )}
         <svg
-          viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
+          viewBox={`0 0 ${VIEWBOX_WIDTH} ${viewBoxHeight}`}
           className={`block ${compact ? "h-52" : "h-64"} w-full`}
           role="img"
           aria-label={
@@ -319,7 +321,7 @@ function PriceHistoryChart({
                   x1="0"
                   y1={PLOT_TOP}
                   x2="0"
-                  y2={PLOT_BOTTOM}
+                  y2={plotBottom}
                 >
                   <stop offset="0%" stopColor={showingAllStores ? series.color : series.verdictColor} stopOpacity="0.18" />
                   <stop offset="100%" stopColor={showingAllStores ? series.color : series.verdictColor} stopOpacity="0" />
@@ -335,7 +337,7 @@ function PriceHistoryChart({
             const linePath = series.coordinates
               .map(({ x, y }, pointIndex) => `${pointIndex === 0 ? "M" : "L"} ${x} ${y}`)
               .join(" ");
-            const areaPath = `${linePath} L ${last.x} ${PLOT_BOTTOM} L ${first.x} ${PLOT_BOTTOM} Z`;
+            const areaPath = `${linePath} L ${last.x} ${plotBottom} L ${first.x} ${plotBottom} Z`;
 
             return (
               <motion.path
@@ -400,23 +402,23 @@ function PriceHistoryChart({
             ))
           )}
 
-          <text x={PLOT_LEFT} y={PLOT_BOTTOM + 28} textAnchor="start" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
+          <text x={PLOT_LEFT} y={plotBottom + 28} textAnchor="start" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
             90 days ago
           </text>
-          <text x={PLOT_RIGHT} y={PLOT_BOTTOM + 28} textAnchor="end" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
+          <text x={PLOT_RIGHT} y={plotBottom + 28} textAnchor="end" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
             Today
           </text>
         </svg>
         <div className="-mt-4 flex flex-wrap items-center justify-center gap-2 text-sm leading-4 font-bold text-stone-700">
           {showingAllStores
             ? renderedSeries.map((series) => (
-                <div key={series.store} className={`flex items-center ${emphasizeStoreLegend ? "gap-2" : "gap-1.5"}`}>
+                <div key={series.store} className={`flex items-center ${showdownLayout ? "gap-2" : "gap-1.5"}`}>
                   <span
-                    className={`${emphasizeStoreLegend ? "h-3 w-3" : "h-2 w-2"} shrink-0 rounded-full`}
+                    className={`${showdownLayout ? "h-3 w-3" : "h-2 w-2"} shrink-0 rounded-full`}
                     style={{ backgroundColor: series.color }}
                     aria-hidden="true"
                   />
-                  <StoreLogoBadge store={series.store} variant={emphasizeStoreLegend ? "ranking" : "compact"} />
+                  <StoreLogoBadge store={series.store} variant={showdownLayout ? "ranking" : "compact"} />
                 </div>
               ))
             : (
