@@ -127,6 +127,8 @@ function PriceHistoryChart({
   compact = false,
   showdownLayout = false,
 }: PriceHistoryChartProps) {
+  const plotLeft = showdownLayout ? 60 : PLOT_LEFT;
+  const plotRight = showdownLayout ? 352 : PLOT_RIGHT;
   const plotBottom = showdownLayout ? 190 : PLOT_BOTTOM;
   const viewBoxHeight = showdownLayout ? 246 : VIEWBOX_HEIGHT;
   const [chartNow] = useState(() => Date.now());
@@ -235,7 +237,7 @@ function PriceHistoryChart({
   const yRange = yMax - yMin || 1;
   const xFor = (point: ChartPoint) => {
     const time = Math.min(now, Math.max(start, new Date(point.scrapedAt).getTime()));
-    return PLOT_LEFT + ((time - start) / WINDOW_MS) * (PLOT_RIGHT - PLOT_LEFT);
+    return plotLeft + ((time - start) / WINDOW_MS) * (plotRight - plotLeft);
   };
   const yFor = (price: number) => plotBottom - ((price - yMin) / yRange) * (plotBottom - PLOT_TOP);
   const coordinatesBySeries = renderedSeries.map((series) => ({
@@ -303,8 +305,8 @@ function PriceHistoryChart({
             const y = yFor(value);
             return (
               <g key={value}>
-                <line x1={PLOT_LEFT} x2={PLOT_RIGHT} y1={y} y2={y} stroke="var(--dd-chart-grid)" strokeDasharray="3 4" />
-                <text x={PLOT_LEFT - 6} y={y + 4} textAnchor="end" fontSize="14" fontWeight="600" fill="var(--dd-chart-axis)">
+                <line x1={plotLeft} x2={plotRight} y1={y} y2={y} stroke="var(--dd-chart-grid)" strokeDasharray="3 4" />
+                <text x={plotLeft - 6} y={y + 4} textAnchor="end" fontSize="14" fontWeight="600" fill="var(--dd-chart-axis)">
                   ${value.toFixed(2)}
                 </text>
               </g>
@@ -402,10 +404,10 @@ function PriceHistoryChart({
             ))
           )}
 
-          <text x={PLOT_LEFT} y={plotBottom + 28} textAnchor="start" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
+          <text x={plotLeft} y={plotBottom + 28} textAnchor="start" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
             90 days ago
           </text>
-          <text x={PLOT_RIGHT} y={plotBottom + 28} textAnchor="end" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
+          <text x={plotRight} y={plotBottom + 28} textAnchor="end" fontSize="14" fontWeight="700" fill="var(--dd-chart-axis)">
             Today
           </text>
         </svg>

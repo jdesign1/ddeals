@@ -236,21 +236,14 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                 animateOnMount
                 showdownLayout
               />
-              <section className="mt-4 border-t border-stone-100 pt-3" aria-labelledby="showdown-price-comparison-title">
-                <div className="mb-2 flex items-baseline justify-between gap-3">
-                  <h3 id="showdown-price-comparison-title" className="dd-type-control dd-type-control-strong text-stone-900">
-                    Today&rsquo;s prices
-                  </h3>
-                  <span className="dd-type-meta text-stone-500">Compared with the lowest</span>
-                </div>
+              <section className="mt-4 border-t border-stone-100 pt-2" aria-label="Supermarket price comparison">
                 <ul className="divide-y divide-stone-100">
                   {showdownCase.choices.map((deal) => {
                     const difference = Math.max(0, deal.price - lowestChoicePrice);
                     const isLowest = difference < 0.005;
                     return (
                       <li key={deal.store} className="flex min-h-12 items-center justify-between gap-3 py-2">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <StoreLogoBadge store={deal.store} variant="card" decorative />
+                        <div className="min-w-0">
                           <span className="truncate dd-type-secondary dd-type-secondary-strong text-stone-800">{deal.store}</span>
                         </div>
                         <div className="flex shrink-0 items-baseline gap-2">
