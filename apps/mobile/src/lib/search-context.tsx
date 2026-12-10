@@ -205,6 +205,7 @@ export interface SearchOverlayContextValue {
   searchBrandOverride: string | null;
   browseContextTitle: string | null;
   browseContextDescription: string | null;
+  clearBrowseContext: () => void;
   clearNewSpecialsFilter: () => void;
   pauseForDealNavigation: (productId: string, store: string) => void;
   finishDealNavigation: () => void;
@@ -599,12 +600,18 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     setRetryTick((t) => t + 1);
   }, []);
 
+  const clearBrowseContext = useCallback(() => {
+    setBrowseContextTitle(null);
+    setBrowseContextDescription(null);
+  }, []);
+
   const clearNewSpecialsFilter = useCallback(() => {
     setNewSpecialsSearchMode("all");
     setNewSpecialDealKeys(null);
     setNewSpecialsShowTab(false);
     setSearchSortOverride(null);
-  }, []);
+    clearBrowseContext();
+  }, [clearBrowseContext]);
 
   const pauseForDealNavigation = useCallback((productId: string, store: string) => {
     setReturnToSearch({ productId, store });
@@ -703,6 +710,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       searchBrandOverride,
       browseContextTitle,
       browseContextDescription,
+      clearBrowseContext,
       clearNewSpecialsFilter,
       pauseForDealNavigation,
       finishDealNavigation,
@@ -719,6 +727,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       preserveSearchStateOnOpen,
       browseContextTitle,
       browseContextDescription,
+      clearBrowseContext,
       searchCategoryOverride,
       searchCategoryIntentOverride,
       searchBrandOverride,

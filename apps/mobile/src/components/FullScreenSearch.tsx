@@ -350,6 +350,7 @@ export default function FullScreenSearch() {
     searchBrandOverride,
     browseContextTitle,
     browseContextDescription,
+    clearBrowseContext,
   } = useSearchOverlay();
   const { markReviewed } = useNewSpecialsActions();
   const { digest } = useNewSpecialsData();
@@ -556,6 +557,7 @@ export default function FullScreenSearch() {
   }
 
   const handleDealFilterChange = (filter: DealFilter) => {
+    if (filter !== dealFilter) clearBrowseContext();
     setDealFilter(filter);
     setPopularSortBy(getDefaultDealSort(filter));
     setResultsSortBy("relevance");
@@ -573,6 +575,9 @@ export default function FullScreenSearch() {
   }, [setToolbarVisible]);
 
   const updateCategoryFilter = (target: "popular" | "results", next: string[]) => {
+    const current = target === "results" ? resultsCategoryFilter : popularCategoryFilter;
+    const hasChanged = current.length !== next.length || current.some((category, index) => category !== next[index]);
+    if (hasChanged) clearBrowseContext();
     if (target === "results") setResultsCategoryFilter(next);
     else setPopularCategoryFilter(next);
     resetSearchScrollForCategoryChange();
@@ -581,14 +586,20 @@ export default function FullScreenSearch() {
   const handleSortChange = (sortBy: CheckDealsSortBy, setSortBy: (value: CheckDealsSortBy) => void) => {
     setSortBy(sortBy);
     const linkedFilter = getDealFilterForSort(sortBy);
-    if (linkedFilter) setDealFilter(linkedFilter);
+    if (linkedFilter) {
+      if (linkedFilter !== dealFilter) clearBrowseContext();
+      setDealFilter(linkedFilter);
+    }
   };
 
   const handleResultsSortChange = (sortBy: ResultsSortBy) => {
     setResultsSortBy(sortBy);
     if (sortBy === "relevance") return;
     const linkedFilter = getDealFilterForSort(sortBy);
-    if (linkedFilter) setDealFilter(linkedFilter);
+    if (linkedFilter) {
+      if (linkedFilter !== dealFilter) clearBrowseContext();
+      setDealFilter(linkedFilter);
+    }
   };
 
   const [categorySheetTarget, setCategorySheetTarget] = useState<"popular" | "results" | null>(null);
@@ -717,8 +728,12 @@ export default function FullScreenSearch() {
     }, TOOLBAR_TRANSITION_MS + 50);
     setToolbarVisible(true);
 
+    const selectionWillChange = storeId !== "all"
+      || selectedStores.length !== 1
+      || selectedStores[0] !== "all";
+    if (selectionWillChange) clearBrowseContext();
     toggleStore(storeId);
-  }, [setToolbarVisible, toggleStore]);
+  }, [clearBrowseContext, selectedStores, setToolbarVisible, toggleStore]);
 
   const newSpecialDealKeySet = useMemo(
     () => (sessionNewSpecialDealKeys?.length ? new Set(sessionNewSpecialDealKeys) : null),
