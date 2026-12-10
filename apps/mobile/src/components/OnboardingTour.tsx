@@ -403,16 +403,84 @@ export default function OnboardingTour({ onClose, initialStepIndex = 0 }: Onboar
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
               <div className="mb-3 flex justify-center">
-                <Image
-                  src="/onboarding-mascot-supermarket.webp"
-                  alt="Dodgy Deal mascot comparing Weet-Bix and Marmite specials in a supermarket"
-                  width={840}
-                  height={840}
-                  sizes="(max-width: 448px) calc(100vw - 40px), 408px"
-                  preload
-                  unoptimized
-                  className="h-auto w-full max-w-[23rem] object-contain"
-                />
+                <div className="relative w-full max-w-[23rem]">
+                  <Image
+                    src="/onboarding-mascot-supermarket.webp"
+                    alt="Dodgy Deal mascot comparing Weet-Bix and Marmite specials in a supermarket"
+                    width={840}
+                    height={840}
+                    sizes="(max-width: 448px) calc(100vw - 40px), 408px"
+                    preload
+                    unoptimized
+                    className="h-auto w-full object-contain"
+                  />
+                  {!prefersReducedMotion && (
+                    <>
+                      <svg
+                        className="pointer-events-none absolute inset-0 h-full w-full"
+                        viewBox="0 0 840 840"
+                        aria-hidden="true"
+                      >
+                        <defs>
+                          <filter
+                            id="onboarding-welcome-question-glow"
+                            filterUnits="userSpaceOnUse"
+                            primitiveUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            width="840"
+                            height="840"
+                            colorInterpolationFilters="sRGB"
+                          >
+                            <feColorMatrix
+                              type="matrix"
+                              values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -4 -4 -4 0 3"
+                            />
+                            <feGaussianBlur stdDeviation="2.2" />
+                          </filter>
+                          <clipPath id="onboarding-welcome-question-clip" clipPathUnits="userSpaceOnUse">
+                            <rect x="378" y="185" width="90" height="116" />
+                          </clipPath>
+                        </defs>
+                        <path
+                          className="how-it-works-eye-mask"
+                          transform="translate(-8 51)"
+                          d="M 388.5 426 Q 393 430 397 437.5 Q 401 445 401.5 454.5 Q 402 464 399 472 Q 396 480 389 488.5 Q 382 497 371.5 502.5 Q 361 508 350.5 508.5 Q 340 509 333 506.5 Q 326 504 320.5 499.5 Q 315 495 310.5 485.5 Q 306 476 306 467 Q 306 458 309.5 449 Q 313 440 318.5 433.5 Q 324 427 333 422 Q 342 417 353.5 416 Q 365 415 374.5 418.5 Q 384 422 388.5 426 Z"
+                        />
+                        <path
+                          className="how-it-works-eye-mask"
+                          transform="translate(-18 74)"
+                          d="M 486.5 394.5 Q 492 396 498 399.5 Q 504 403 511.5 413 Q 519 423 521 432.5 Q 523 442 521 452.5 Q 519 463 514.5 471 Q 510 479 500.5 486.5 Q 491 494 484.5 496 Q 478 498 470.5 498 Q 463 498 457.5 496.5 Q 452 495 444.5 490 Q 437 485 431 475 Q 425 465 423.5 458 Q 422 451 423.5 439 Q 425 427 431 417.5 Q 437 408 445 402.5 Q 453 397 460 395 Q 467 393 474 393 Q 481 393 486.5 394.5 Z"
+                        />
+                        <g
+                          className="onboarding-welcome-question-pulse"
+                          clipPath="url(#onboarding-welcome-question-clip)"
+                          filter="url(#onboarding-welcome-question-glow)"
+                        >
+                          <image href="/onboarding-mascot-supermarket.webp" width="840" height="840" />
+                        </g>
+                      </svg>
+                      <Image
+                        src="/how-it-works-eye-left.webp"
+                        alt=""
+                        width={104}
+                        height={101}
+                        preload
+                        unoptimized
+                        className="how-it-works-eye-sprite onboarding-welcome-eye-sprite--left"
+                      />
+                      <Image
+                        src="/how-it-works-eye-right.webp"
+                        alt=""
+                        width={108}
+                        height={112}
+                        preload
+                        unoptimized
+                        className="how-it-works-eye-sprite onboarding-welcome-eye-sprite--right"
+                      />
+                    </>
+                  )}
+                </div>
               </div>
               <h2 className="whitespace-nowrap text-center font-display text-xl font-extrabold leading-tight text-ink-900">{step.title}</h2>
             </>

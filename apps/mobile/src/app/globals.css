@@ -1398,6 +1398,46 @@ html[data-theme="dark"] .theme-loader-surface {
   height: 13.33%;
 }
 
+/* The tour uses the same eye sprites and blink timing on its welcome art. */
+.onboarding-welcome-eye-sprite--left {
+  top: 55.6%;
+  left: 35.5%;
+  width: 12.38%;
+  height: 12.02%;
+}
+
+.onboarding-welcome-eye-sprite--right {
+  top: 55.2%;
+  left: 48.2%;
+  width: 12.86%;
+  height: 13.33%;
+}
+
+.onboarding-welcome-question-pulse {
+  transform-box: view-box;
+  transform-origin: 50% 29%;
+  animation: onboardingWelcomeQuestionPulse 3.8s ease-in-out 450ms infinite;
+}
+
+@keyframes onboardingWelcomeQuestionPulse {
+  0%,
+  68%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+
+  75% {
+    opacity: 0.16;
+    transform: scale(1.045);
+  }
+
+  84% {
+    opacity: 0;
+    transform: scale(1.1);
+  }
+}
+
 @keyframes howItWorksEyeSpriteBlink {
   0%,
   84%,
@@ -1460,6 +1500,11 @@ html[data-theme="dark"] .theme-loader-surface {
   .how-it-works-eye-mask,
   .how-it-works-eye-sprite,
   .how-it-works-alert-pulse {
+    animation: none;
+    opacity: 0;
+  }
+
+  .onboarding-welcome-question-pulse {
     animation: none;
     opacity: 0;
   }
