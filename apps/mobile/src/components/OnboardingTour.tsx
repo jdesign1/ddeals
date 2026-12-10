@@ -399,10 +399,10 @@ export default function OnboardingTour({ onClose, initialStepIndex = 0 }: Onboar
               <button
                 type="button"
                 onClick={closeTour}
-                className="absolute right-5 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-stone-900 bg-white text-stone-900 shadow transition-colors hover:bg-stone-50"
-                aria-label="Skip app tour"
+                className="absolute right-5 top-4 z-20 flex h-8 w-8 items-center justify-center rounded-full border border-stone-900 bg-white text-black shadow-md transition-colors hover:bg-stone-50"
+                aria-label="Close app tour"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
               </button>
               <div className="mb-3 flex justify-center">
                 <div className="relative w-full max-w-[23rem]">

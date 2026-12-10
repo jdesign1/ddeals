@@ -3,9 +3,11 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
 import { useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
 import { useAuthOverlay, useAuthStatus } from "@/lib/auth-context";
 import { useNewSpecialsData } from "@/lib/new-specials-context";
+import { useHowItWorksOverlay } from "@/lib/how-it-works-overlay-context";
 import FirstInstallOnboarding from "@/components/FirstInstallOnboarding";
 
 function OverlayChunkFallback() {
@@ -43,6 +45,10 @@ const AuthSheet = dynamic(() => import("@/components/AuthSheet"), {
 const OnboardingTour = dynamic(() => import("@/components/OnboardingTour"), {
   ssr: false,
   loading: OverlayChunkFallback,
+});
+const HowItWorksOverlay = dynamic(() => import("@/components/HowItWorksOverlay"), {
+  ssr: false,
+  loading: () => null,
 });
 
 const ONBOARDING_TOUR_SEEN_PREFIX = "dd-onboarding-tour-seen:";
@@ -103,6 +109,7 @@ function hasSeenOnboardingTour(userId: string): boolean {
  */
 export default function GlobalOverlays() {
   const { isScannerOpen, hasOpenedScanner, closeScanner, openSearch } = useSearchNavigation();
+  const { isOpen: isHowItWorksOpen, close: closeHowItWorksOverlay } = useHowItWorksOverlay();
   const { loadingProducts, error } = useSearchCatalogue();
   const pathname = usePathname();
   const { user, profile, loading, profileLoading, isAnonymousSession } = useAuthStatus();
@@ -274,6 +281,9 @@ export default function GlobalOverlays() {
           initialStepIndex={isFirstInstallTourOpen ? 1 : 0}
         />
       )}
+      <AnimatePresence initial={false}>
+        {isHowItWorksOpen && <HowItWorksOverlay onClose={closeHowItWorksOverlay} />}
+      </AnimatePresence>
     </>
   );
 }

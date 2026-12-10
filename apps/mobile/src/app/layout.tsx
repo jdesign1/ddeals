@@ -18,6 +18,7 @@ import { WatchlistProvider } from "@/lib/watchlist-context";
 import { NavigationDrawerProvider } from "@/lib/navigation-drawer-context";
 import { NewSpecialsProvider } from "@/lib/new-specials-context";
 import { DealNavigationFeedbackProvider } from "@/lib/deal-navigation-feedback-context";
+import { HowItWorksOverlayProvider } from "@/lib/how-it-works-overlay-context";
 import "./globals.css";
 import "./close-controls.css";
 
@@ -96,6 +97,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <NotificationsProvider>
           <WatchlistProvider>
           <ThemeProvider>
+            <HowItWorksOverlayProvider>
             <HeaderOverrideProvider>
             {/* SearchProvider (lib/search-context.tsx, 2026-08-09) -- global
                 full-screen search state, so tapping the search bar/icon from
@@ -185,6 +187,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                 </DealNavigationFeedbackProvider>
               </CardLayoutProvider>
             </HeaderOverrideProvider>
+            </HowItWorksOverlayProvider>
           </ThemeProvider>
           </WatchlistProvider>
           </NotificationsProvider>

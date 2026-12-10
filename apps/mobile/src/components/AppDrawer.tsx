@@ -15,7 +15,7 @@ import { useSearchCatalogue } from "@/lib/search-context";
 import { useSubscriptionStatus } from "@/lib/subscription-context";
 import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
 import { useWatchlistData } from "@/lib/watchlist-context";
-import { useDealNavigationFeedback } from "@/lib/deal-navigation-feedback-context";
+import { useHowItWorksOverlay } from "@/lib/how-it-works-overlay-context";
 
 const SETTINGS_ROUTE_FALLBACK_MS = 1600;
 
@@ -37,7 +37,7 @@ export default function AppDrawer() {
   const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
   const { products, catalogueLiveLoaded } = useSearchCatalogue();
   const { savedProductIds, savedItemsReady } = useWatchlistData();
-  const { startNavigationFeedback } = useDealNavigationFeedback();
+  const { open: openHowItWorksOverlay } = useHowItWorksOverlay();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
   const settingsNavigationStartedRef = useRef(false);
@@ -65,6 +65,20 @@ export default function AppDrawer() {
   useEffect(() => {
     settingsNavigationStartedRef.current = false;
   }, [pathname]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void import("@/components/HowItWorksOverlay").catch(() => undefined);
+    for (const src of [
+      "/how-it-works-dodgy-deal.webp",
+      "/how-it-works-eye-left.webp",
+      "/how-it-works-eye-right.webp",
+    ]) {
+      const image = new window.Image();
+      image.decoding = "async";
+      image.src = src;
+    }
+  }, [isOpen]);
 
   useEffect(() => () => {
     if (settingsNavigationFrameRef.current !== null) {
@@ -105,10 +119,9 @@ export default function AppDrawer() {
     });
   };
 
-  const navigateToHowItWorks = (event: React.MouseEvent<HTMLAnchorElement>) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    startNavigationFeedback();
+  const openHowItWorks = () => {
     closeDrawer();
+    openHowItWorksOverlay();
   };
 
   useEffect(() => {
@@ -227,12 +240,12 @@ export default function AppDrawer() {
         )}
 
         <nav aria-label="Menu links" className="border-t border-stone-100 px-3 py-3">
-          <Link href="/how-it-works" onClick={navigateToHowItWorks} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
+          <button type="button" onClick={openHowItWorks} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
             <span className="material-symbols-outlined text-[24px] leading-none text-stone-900" style={{ fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24" }} aria-hidden="true">
               help_center
             </span>
             How Dodgy Deal works
-          </Link>
+          </button>
             <button type="button" onClick={() => { closeDrawer(); requestOnboardingTour(); }} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 text-left dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
               <span className="material-symbols-outlined text-[24px] leading-none text-stone-900" style={{ fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24" }} aria-hidden="true">
                 play_circle

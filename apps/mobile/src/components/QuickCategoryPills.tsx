@@ -108,29 +108,32 @@ function QuickCategoryPills({
         aria-label="Swipe to browse quick specials"
         tabIndex={0}
       >
-        {QUICK_CATEGORY_BROWSE_INTENTS.map((intent) => (
-          <button
-            key={intent.id}
-            type="button"
-            onClick={() => onSelect(intent.id)}
-            aria-label={`Browse ${intent.id === "butter" ? "Butter" : intent.label} specials${intentsWithNewDeals.has(intent.id) ? ", new specials available" : ""}`}
-            className="relative flex min-h-10 shrink-0 snap-start cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border border-stone-200 bg-white px-3 py-2 dd-type-control text-stone-700 transition-colors hover:bg-fair-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fair-700"
-          >
-            {intentsWithNewDeals.has(intent.id) && (
-              <span className="dd-new-indicator-dot absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-alert-600 ring-2 ring-white" aria-hidden="true" />
-            )}
-            <ProductImage
-              src={representativeImages.get(intent.id) ?? getCategoryImageSrc(CATEGORY_ILLUSTRATION_BY_INTENT[intent.id] ?? "Pantry")}
-              alt=""
-              width={24}
-              height={24}
-              sizes="24px"
-              className="h-6 w-6 shrink-0 object-contain mix-blend-multiply"
-              aria-hidden="true"
-            />
-            {intent.id === "butter" ? "Butter" : intent.label}
-          </button>
-        ))}
+        {QUICK_CATEGORY_BROWSE_INTENTS.map((intent) => {
+          const hasNewDeals = intentsWithNewDeals.has(intent.id);
+          return (
+            <button
+              key={intent.id}
+              type="button"
+              onClick={() => onSelect(intent.id)}
+              aria-label={`Browse ${intent.id === "butter" ? "Butter" : intent.label} specials${hasNewDeals ? ", new specials available" : ""}`}
+              className={`relative flex min-h-10 shrink-0 snap-start cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border border-stone-200 bg-white py-2 pl-3 ${hasNewDeals ? "pr-6" : "pr-3"} dd-type-control text-stone-700 transition-colors hover:bg-fair-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fair-700`}
+            >
+              {hasNewDeals && (
+                <span className="dd-new-indicator-dot absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-alert-600 ring-1 ring-white" aria-hidden="true" />
+              )}
+              <ProductImage
+                src={representativeImages.get(intent.id) ?? getCategoryImageSrc(CATEGORY_ILLUSTRATION_BY_INTENT[intent.id] ?? "Pantry")}
+                alt=""
+                width={24}
+                height={24}
+                sizes="24px"
+                className="h-6 w-6 shrink-0 object-contain mix-blend-multiply"
+                aria-hidden="true"
+              />
+              {intent.id === "butter" ? "Butter" : intent.label}
+            </button>
+          );
+        })}
       </div>
     </section>
   );
