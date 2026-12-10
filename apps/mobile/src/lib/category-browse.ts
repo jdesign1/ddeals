@@ -53,6 +53,42 @@ function isBakeryCategory(segments: string[]): boolean {
   return segments.some((segment) => /\b(bakery|bread)\b/.test(segment));
 }
 
+const BREAD_PRODUCT_NAME_TERMS = [
+  "bread", "loaf", "loaves", "toast", "roll", "rolls", "bun", "buns",
+  "bagel", "bagels", "pita", "pitta", "naan", "flatbread", "flatbreads",
+  "roti", "tortilla", "wrap", "wraps", "crumpet", "crumpets", "brioche",
+  "baguette", "sourdough", "ciabatta", "focaccia", "english muffin",
+];
+
+const NON_BREAD_PRODUCT_PHRASES = [
+  "garlic bread", "breaded", "bread crumbs", "breadcrumb", "bread mix",
+  "bread flour", "bread improver", "bread maker", "bread knife", "breadboard",
+  "bread pudding", "bread and butter pudding", "sausage roll",
+];
+
+function hasBreadProductName(product: ProductCard): boolean {
+  const name = normalize(product.name);
+  const nameTokens = new Set(name.split(" "));
+  return BREAD_PRODUCT_NAME_TERMS.some((term) => term.includes(" ")
+    ? name.includes(term)
+    : nameTokens.has(term));
+}
+
+function isNonBreadProduct(product: ProductCard): boolean {
+  return hasAnyPhrase(normalize(`${product.name} ${product.category}`), NON_BREAD_PRODUCT_PHRASES);
+}
+
+function breadCategoryMatchStrength(product: ProductCard): number {
+  const segments = categorySegments(product);
+  const name = normalize(product.name);
+  if (nameHasToken(product, "bread") || nameHasToken(product, "loaf") || nameHasToken(product, "loaves")) return 4;
+  if (hasBreadProductName(product)) return segmentHasToken(segments, "bread") ? 3.5 : 3;
+  // Retailer categories can contain adjacent bakery goods. Keep those in the
+  // browse result, but below products whose names identify them as bread.
+  if (segmentHasToken(segments, "bread")) return 1.5;
+  return 1;
+}
+
 function isPantryCategory(segments: string[]): boolean {
   return segments.some((segment) => /\b(pantry|grocery|rice|pasta|cereal|breakfast)\b/.test(segment));
 }
@@ -185,10 +221,9 @@ const CATEGORY_INTENTS: CategoryBrowseIntent[] = [
     aliases: ["bread", "bread loaf", "loaf", "loaves"],
     matchesProduct(product) {
       const segments = categorySegments(product);
-      const allText = normalize(`${product.name} ${product.category}`);
-      if (hasAnyPhrase(allText, ["garlic bread", "breaded", "bread crumbs", "breadcrumb", "bread mix", "sausage roll"])) return false;
+      if (isNonBreadProduct(product)) return false;
       return segmentHasToken(segments, "bread")
-        || (isBakeryCategory(segments) && (nameHasToken(product, "bread") || nameHasToken(product, "loaf")));
+        || (isBakeryCategory(segments) && hasBreadProductName(product));
     },
   },
   {
@@ -489,6 +524,7 @@ export function getCategoryBrowseMatchStrength(product: ProductCard, intent: Cat
   if (!intent) return 0;
   if (intent.id === "milk") return milkCategoryMatchStrength(product);
   if (!intent.matchesProduct(product)) return 0;
+  if (intent.id === "bread") return breadCategoryMatchStrength(product);
 
   const phrases = [...new Set([intent.label, ...intent.aliases].map(normalize).filter(Boolean))];
   const segments = categorySegments(product);

@@ -23,7 +23,7 @@ export default function HomeVisitSummaryCard({
 
   return (
     <section
-      className="mx-5 mb-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
+      className="mx-5 mb-3 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
       aria-labelledby="home-visit-summary-title"
     >
       <div className="flex items-center justify-between gap-3">

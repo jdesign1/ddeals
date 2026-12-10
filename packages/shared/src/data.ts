@@ -438,7 +438,9 @@ function getHistoricalAssessmentBasis(row: HistoricalAssessmentRow): HistoricalA
   // recent unit-price/pump signal.
   const hasReliableObservedFairHistory =
     row.verdict === "UNKNOWN"
-    && (row.evidence_status === "EARLY" || row.evidence_status === "INSUFFICIENT")
+    && (row.evidence_status === "EARLY"
+      || row.evidence_status === "INSUFFICIENT"
+      || row.evidence_status === "LIMITED")
     && row.store_history_ready === true
     && samples >= HISTORICAL_OBSERVED_FAIR_MIN_SAMPLES
     && trackedDays >= HISTORICAL_SAVER_MIN_TRACKED_DAYS

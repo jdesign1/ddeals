@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Check, Menu, RefreshCw, Share2 } from "lucide-react";
+import { ArrowLeft, Check, LayoutGrid, Menu, RefreshCw, Share2 } from "lucide-react";
 import NewSpecialsModal from "@/components/NewSpecialsModal";
 import { LAUNCH_SPLASH_COMPLETE_EVENT } from "@/components/LaunchSplash";
 import WinkMascot from "@/components/WinkMascot";
@@ -13,6 +13,7 @@ import { useHeaderOverride } from "@/lib/header-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
 import {
+  HOME_BELT_ORDER_OPEN_EVENT,
   publishHomeSearchDocked,
   subscribeToCheckDealsHeaderVisibility,
 } from "@/lib/scroll-events";
@@ -316,6 +317,18 @@ export default function AppHeader({
               {profileButton}
               {isDockedHomeHeader && <div className="min-w-0 flex-1">{searchControl}</div>}
               {!isHomeRoute && searchControl}
+              {isHomeRoute && !isDockedHomeHeader && !isSearchActive && !isHeaderHidden && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new Event(HOME_BELT_ORDER_OPEN_EVENT))}
+                  aria-label="Arrange deal belts"
+                  aria-haspopup="dialog"
+                  title="Arrange deal belts"
+                  className="ml-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-stone-300 bg-white text-stone-700 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
+                >
+                  <LayoutGrid className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                </button>
+              )}
               {isWatchlist && (
                 <button
                   type="button"

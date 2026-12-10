@@ -2,6 +2,7 @@ export const CHECK_DEALS_HEADER_SCROLL_EVENT = "dodgey-deals:check-deals-header-
 export const CHECK_DEALS_SCROLL_POSITION_EVENT = "dodgey-deals:check-deals-scroll-position";
 export const CHECK_DEALS_SCROLL_TO_TOP_EVENT = "dodgey-deals:check-deals-scroll-to-top";
 export const HOME_SEARCH_DOCK_EVENT = "dodgey-deals:home-search-dock";
+export const HOME_BELT_ORDER_OPEN_EVENT = "dodgey-deals:home-belt-order-open";
 export const STICKY_BOTTOM_BOUNCE_GUARD_PX = 24;
 
 let settingsScrollTop = 0;

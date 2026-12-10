@@ -5,10 +5,11 @@ import { motion } from "motion/react";
 import WinkMascot from "@/components/WinkMascot";
 import QuickCategoryPills from "@/components/QuickCategoryPills";
 import { subscribeToHomeSearchDocked } from "@/lib/scroll-events";
-import { useSearchCatalogue, useSearchInput, useSearchNavigation } from "@/lib/search-context";
+import { useSearchBrowse, useSearchCatalogue, useSearchInput, useSearchNavigation } from "@/lib/search-context";
 
-function HomeSearchLanding() {
+function HomeSearchLanding({ newDealKeys }: { newDealKeys: readonly string[] }) {
   const { products } = useSearchCatalogue();
+  const { selectedStores } = useSearchBrowse();
   const { query, setQuery, openSearch } = useSearchInput();
   const { openSearchForFilter } = useSearchNavigation();
   const [isDocked, setIsDocked] = useState(false);
@@ -20,7 +21,7 @@ function HomeSearchLanding() {
   }, [openSearchForFilter]);
 
   return (
-    <section className="bg-stone-100 px-5 pb-10 pt-[30px]" aria-label="Search current specials">
+    <section className="bg-stone-100 px-5 pb-12 pt-[30px]" aria-label="Search current specials">
       <div
         data-home-search-dock-target
         aria-hidden={isDocked}
@@ -54,7 +55,13 @@ function HomeSearchLanding() {
         )}
       </div>
 
-      <QuickCategoryPills products={products} onSelect={handleCategorySelect} className="mt-4" />
+      <QuickCategoryPills
+        products={products}
+        newDealKeys={newDealKeys}
+        selectedStores={selectedStores}
+        onSelect={handleCategorySelect}
+        className="mt-4"
+      />
     </section>
   );
 }

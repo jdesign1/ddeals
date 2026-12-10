@@ -131,7 +131,7 @@ function formatMetric(card: DidYouKnowCard): string {
 
 export function DidYouKnowCarouselSkeleton() {
   return (
-    <section className="flex flex-col gap-3 bg-white py-4" aria-hidden="true">
+    <section className="flex flex-col gap-3 bg-white py-5" aria-hidden="true">
       <div className="mx-5">
         <div className="dd-skeleton-shimmer h-6 w-36 rounded" />
       </div>
@@ -240,7 +240,7 @@ function DidYouKnowCarousel({ cards, publicationKey, publicationComplete, storag
   if (!storageReady || launchSeed === null || orderedCards.length === 0) return <DidYouKnowCarouselSkeleton />;
 
   return (
-    <section className="flex flex-col gap-3 bg-white py-4" aria-labelledby="did-you-know-title">
+    <section className="flex flex-col gap-3 bg-white py-5" aria-labelledby="did-you-know-title">
       <div className="mx-5 flex items-center gap-3">
         <h2 id="did-you-know-title" className="flex items-center gap-2 dd-type-section text-stone-900">
           Did you know?

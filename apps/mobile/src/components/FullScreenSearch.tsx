@@ -45,7 +45,7 @@ import {
   type CheckDealsSortBy,
 } from "@/lib/deal-sorting";
 import { useCardLayout } from "@/lib/card-layout-context";
-import { useNewSpecialsActions } from "@/lib/new-specials-context";
+import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
 import { useInfiniteReveal, INFINITE_REVEAL_MAX_ITEMS } from "@/hooks/useInfiniteReveal";
 import BottomSheetPortal from "@/components/BottomSheetPortal";
 import { isNearScrollBottom } from "@/lib/scroll-events";
@@ -350,6 +350,7 @@ export default function FullScreenSearch() {
     searchBrandOverride,
   } = useSearchOverlay();
   const { markReviewed } = useNewSpecialsActions();
+  const { digest } = useNewSpecialsData();
   const { isGridLayout } = useCardLayout();
   const pathname = usePathname();
 
@@ -1643,7 +1644,13 @@ export default function FullScreenSearch() {
                     <p className="dd-type-secondary text-center text-stone-500">
                       Search current specials or browse a popular category.
                     </p>
-                    <QuickCategoryPills products={products} onSelect={handleCategoryBrowseSelect} className="mt-4" />
+                    <QuickCategoryPills
+                      products={products}
+                      newDealKeys={digest?.allDealKeys ?? []}
+                      selectedStores={selectedStores}
+                      onSelect={handleCategoryBrowseSelect}
+                      className="mt-4"
+                    />
                   </div>
                 )}
               </div>

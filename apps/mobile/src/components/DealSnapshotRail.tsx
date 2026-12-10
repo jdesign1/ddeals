@@ -207,7 +207,7 @@ function DealSnapshotRail({
   if (!hasRenderableDeals) return null;
 
   return (
-    <section className="flex flex-col gap-4 px-5 pb-4 pt-0" aria-labelledby={`${kind}-snapshot-title`}>
+    <section className="flex flex-col gap-4 px-5 pb-5 pt-4" aria-labelledby={`${kind}-snapshot-title`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">

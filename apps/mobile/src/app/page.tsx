@@ -13,6 +13,7 @@ import {
   type DealCheckRow,
   type ProductCard,
   type CurrentDeal,
+  type RecentSpecialPriceDrop,
 } from "@dodgey-deals/shared";
 import MascotImage from "@/components/MascotImage";
 import CheckDealsSummary from "@/components/CheckDealsSummary";
@@ -64,6 +65,7 @@ import { useInfiniteReveal, INFINITE_REVEAL_MAX_ITEMS } from "@/hooks/useInfinit
 import DealFilterTabs from "@/components/DealFilterTabs";
 import DealFilterSummary from "@/components/DealFilterSummary";
 import {
+  HOME_BELT_ORDER_OPEN_EVENT,
   subscribeToCheckDealsHeaderVisibility,
 } from "@/lib/scroll-events";
 
@@ -439,6 +441,107 @@ interface SnapshotRailLatestPublishedAt {
   dodgy: string | null;
   newSavings: string | null;
   newDodgy: string | null;
+}
+
+interface HomeDerivedCacheEntry {
+  primarySummary?: ReturnType<typeof buildHomePrimarySummary>;
+  snapshotGroups: Map<string, SnapshotDealGroups>;
+  didYouKnowSummaries: Map<string, DidYouKnowCardsWithVerdictSummary>;
+  topRealSaverBrands: Map<string, BrandSummary[]>;
+}
+
+// The search catalogue provider stays mounted when Home is temporarily left
+// for a help page. Retain these first-screen derivations by catalogue identity
+// so returning to Home does not synchronously rescan the same large array.
+const HOME_DERIVED_CACHE = new WeakMap<ProductCard[], HomeDerivedCacheEntry>();
+
+function getHomeDerivedCache(products: ProductCard[]): HomeDerivedCacheEntry {
+  const existing = HOME_DERIVED_CACHE.get(products);
+  if (existing) return existing;
+  const created: HomeDerivedCacheEntry = {
+    snapshotGroups: new Map(),
+    didYouKnowSummaries: new Map(),
+    topRealSaverBrands: new Map(),
+  };
+  HOME_DERIVED_CACHE.set(products, created);
+  return created;
+}
+
+function getCachedHomePrimarySummary(products: ProductCard[]): ReturnType<typeof buildHomePrimarySummary> {
+  const cache = getHomeDerivedCache(products);
+  cache.primarySummary ??= buildHomePrimarySummary(products);
+  return cache.primarySummary;
+}
+
+function getCachedSnapshotDealGroups(
+  products: ProductCard[],
+  selectedStores: string[],
+  newDealKeys?: ReadonlySet<string>,
+): SnapshotDealGroups {
+  const cache = getHomeDerivedCache(products);
+  const cacheKey = JSON.stringify([
+    [...selectedStores].sort(),
+    newDealKeys ? [...newDealKeys].sort() : null,
+  ]);
+  const existing = cache.snapshotGroups.get(cacheKey);
+  if (existing) return existing;
+
+  const groups = buildSnapshotDealGroups(products, selectedStores, newDealKeys);
+  cache.snapshotGroups.set(cacheKey, groups);
+  if (cache.snapshotGroups.size > 6) {
+    const oldestKey = cache.snapshotGroups.keys().next().value;
+    if (typeof oldestKey === "string") cache.snapshotGroups.delete(oldestKey);
+  }
+  return groups;
+}
+
+function cacheDerivedHomeValue<T>(cache: Map<string, T>, key: string, build: () => T): T {
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const value = build();
+  cache.set(key, value);
+  if (cache.size > 6) {
+    const oldestKey = cache.keys().next().value;
+    if (typeof oldestKey === "string") cache.delete(oldestKey);
+  }
+  return value;
+}
+
+function getCachedDidYouKnowSummary(
+  products: ProductCard[],
+  selectedStores: string[],
+  now: number,
+  recentPriceDrops: readonly RecentSpecialPriceDrop[],
+): DidYouKnowCardsWithVerdictSummary {
+  const cache = getHomeDerivedCache(products).didYouKnowSummaries;
+  const cacheKey = JSON.stringify([
+    [...selectedStores].sort(),
+    Math.floor(now / 60_000),
+    recentPriceDrops
+      .map((drop) => JSON.stringify([drop.productId, drop.storeId, drop.currentPrice, drop.changedAt]) ?? "")
+      .sort(),
+  ]);
+  return cacheDerivedHomeValue(cache, cacheKey, () => (
+    buildDidYouKnowCardsWithVerdictSummary(products, selectedStores, now, 4, recentPriceDrops)
+  ));
+}
+
+function getCachedTopRealSaverBrands(
+  products: ProductCard[],
+  selectedStores: string[],
+  unreadDealKeys: ReadonlySet<string> | null,
+): BrandSummary[] {
+  const cache = getHomeDerivedCache(products).topRealSaverBrands;
+  const cacheKey = JSON.stringify([
+    [...selectedStores].sort(),
+    unreadDealKeys ? [...unreadDealKeys].sort() : null,
+  ]);
+  return cacheDerivedHomeValue(cache, cacheKey, () => buildBrandSummaries(products, selectedStores, {
+    onlyWithRealSavers: true,
+    limit: 8,
+    unreadRealSaverDealKeys: unreadDealKeys ?? undefined,
+  }));
 }
 
 const EMPTY_SNAPSHOT_CATEGORY_SUMMARY: SnapshotCategorySummary = {
@@ -883,7 +986,7 @@ export default function HomePage() {
           availableStoreKeys: combinedBrowseSummary.availableStoreKeys,
         };
       }
-      return buildHomePrimarySummary(products);
+      return getCachedHomePrimarySummary(products);
     },
     [combinedBrowseSummary, isSearchActive, products],
   );
@@ -920,7 +1023,7 @@ export default function HomePage() {
   const didYouKnowSummary = useMemo(
     () => isSearchActive
       ? EMPTY_DID_YOU_KNOW_SUMMARY
-      : buildDidYouKnowCardsWithVerdictSummary(deferredCatalogueProducts, selectedStores, Date.now(), 4, recentPriceDrops),
+      : getCachedDidYouKnowSummary(deferredCatalogueProducts, selectedStores, Date.now(), recentPriceDrops),
     [deferredCatalogueProducts, isSearchActive, recentPriceDrops, selectedStores],
   );
   const didYouKnowCards = didYouKnowSummary.cards;
@@ -933,11 +1036,7 @@ export default function HomePage() {
   const topRealSaverBrands = useMemo(
     () => isSearchActive || dealFilter !== "all"
       ? EMPTY_BRAND_SUMMARIES
-      : buildBrandSummaries(deferredCatalogueProducts, selectedStores, {
-          onlyWithRealSavers: true,
-          limit: 8,
-          unreadRealSaverDealKeys: unreadRealSaverDealKeySet ?? undefined,
-        }),
+      : getCachedTopRealSaverBrands(deferredCatalogueProducts, selectedStores, unreadRealSaverDealKeySet),
     [dealFilter, deferredCatalogueProducts, isSearchActive, selectedStores, unreadRealSaverDealKeySet],
   );
   const latestPublishedAt = currentSpecialSummary.latestPublishedAt;
@@ -982,7 +1081,7 @@ export default function HomePage() {
       // Avoid scanning the full catalogue while the user is in Real/Dodgy
       // results or while the full-screen search overlay is active.
       if (isSearchActive || dealFilter !== "all") return EMPTY_SNAPSHOT_DEAL_GROUPS;
-      return buildSnapshotDealGroups(products, selectedStores, activeSnapshotNewDealKeys);
+      return getCachedSnapshotDealGroups(products, selectedStores, activeSnapshotNewDealKeys);
     },
     [activeSnapshotNewDealKeys, dealFilter, isSearchActive, products, selectedStores],
   );
@@ -1219,6 +1318,11 @@ export default function HomePage() {
   const handleOpenBeltOrder = useCallback(() => {
     setIsBeltOrderSheetOpen(true);
   }, []);
+  useEffect(() => {
+    const openBeltOrderSheet = () => handleOpenBeltOrder();
+    window.addEventListener(HOME_BELT_ORDER_OPEN_EVENT, openBeltOrderSheet);
+    return () => window.removeEventListener(HOME_BELT_ORDER_OPEN_EVENT, openBeltOrderSheet);
+  }, [handleOpenBeltOrder]);
 
   const handleDidYouKnowBrowse = useCallback((card: DidYouKnowCard) => {
     openSearchForFilter(card.search.filter, {
@@ -1275,14 +1379,13 @@ export default function HomePage() {
           peeks below the landing controls on the first screen. AppHeader
           reveals the compact docked search once this field scrolls beneath
           the profile row. */}
-      {!isSearchActive && <HomeSearchLanding />}
+      {!isSearchActive && <HomeSearchLanding newDealKeys={newDealKeys} />}
       {!isSearchActive && !loadingProducts && !error && (
         <CheckDealsSummary
           counts={currentSpecialCounts}
           updatedText={updatedText}
           updatedLabel={updatedLabel}
           onOpenStoreDeals={handleSummaryStoreSelect}
-          onOpenBeltOrder={handleOpenBeltOrder}
         />
       )}
       {/* Store filter pills -- ported from Prototype/index.html's global
@@ -1335,7 +1438,7 @@ export default function HomePage() {
           )}
           {dealFilter === "all" && (canOpenDailyGames || dailyGamesPreparing) && (
             <section
-              className="flex flex-col gap-3 bg-stone-50 px-5 py-4"
+              className="flex flex-col gap-3 bg-stone-50 px-5 py-5"
               aria-labelledby="home-detective-test-title"
             >
               <h2 id="home-detective-test-title" className="dd-type-section text-stone-900">
@@ -1471,7 +1574,7 @@ export default function HomePage() {
                     key={belt}
                     layout="position"
                     transition={beltOrderLayoutTransition}
-                    className="flex flex-col gap-2"
+                    className="flex flex-col gap-3"
                   >
                     <MemoizedCheckDealsToolbar
                       dealFilter="all"

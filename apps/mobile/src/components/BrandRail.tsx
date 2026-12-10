@@ -35,7 +35,7 @@ function BrandRail({
   if (brands.length === 0) return null;
 
   return (
-    <section className="flex flex-col gap-3 bg-fair-50 px-5 py-4" aria-labelledby="top-brands-real-savings-title">
+    <section className="flex flex-col gap-3 bg-fair-50 px-5 py-5" aria-labelledby="top-brands-real-savings-title">
       <div>
         <h2 id="top-brands-real-savings-title" className="dd-type-section text-stone-900">Top brands with real savings</h2>
         <p className="dd-type-secondary mt-1 max-w-[19rem] text-stone-600">Brands with the most current Real Savers</p>

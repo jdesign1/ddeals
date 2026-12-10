@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useRef, useState } from "react";
-import { ChevronRight, LayoutGrid } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { CheckDealsSummaryStore } from "@/lib/check-deals-home";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
 
@@ -48,13 +48,11 @@ function CheckDealsSummary({
   updatedText,
   updatedLabel,
   onOpenStoreDeals,
-  onOpenBeltOrder,
 }: {
   counts: Record<CheckDealsSummaryStore, number>;
   updatedText: string | null;
   updatedLabel: string;
   onOpenStoreDeals: (store: CheckDealsSummaryStore) => void;
-  onOpenBeltOrder: () => void;
 }) {
   const [shouldAnimate] = useState(() => !hasPlayedCountAnimation);
   const initialCountsRef = useRef(counts);
@@ -99,9 +97,9 @@ function CheckDealsSummary({
   const visibleCounts = isAnimating ? animatedCounts : counts;
 
   return (
-    <section className="bg-white py-4" aria-labelledby="current-specials-title">
+    <section className="bg-white py-5" aria-labelledby="current-specials-title">
       <div className="mx-5">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start">
           <div className="flex min-w-0 flex-col items-start gap-1.5">
             <div className="flex items-center gap-2" aria-label={updatedLabel}>
               <span className="rounded-full bg-ink-900 px-2.5 py-1 text-[10px] font-bold uppercase leading-none tracking-[0.08em] text-fair-500">
@@ -111,16 +109,6 @@ function CheckDealsSummary({
             </div>
             <h1 id="current-specials-title" className="dd-type-section leading-tight text-stone-900">Real specials by supermarket</h1>
           </div>
-          <button
-            type="button"
-            onClick={onOpenBeltOrder}
-            aria-label="Arrange deal belts"
-            aria-haspopup="dialog"
-            title="Arrange deal belts"
-            className="-mr-2 flex h-11 w-11 shrink-0 cursor-pointer items-start justify-center rounded-full text-stone-900 transition-colors hover:bg-stone-100 hover:text-stone-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700"
-          >
-            <LayoutGrid className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-          </button>
         </div>
         <div className="hide-scrollbar -mx-5 mt-4 overflow-x-auto px-5 pb-1" role="region" aria-label="Live specials by supermarket and retailer" tabIndex={0}>
           <div className="flex w-max overflow-hidden rounded-2xl border border-stone-200/80 bg-fair-50 shadow-xs">
