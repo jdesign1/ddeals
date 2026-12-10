@@ -64,6 +64,7 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
   const lastScrollTopRef = useRef(0);
   const checkDealsScrollTopRef = useRef(0);
   const previousDealFilterRef = useRef(dealFilter);
+  const previousSearchActiveRef = useRef(isSearchActive);
   const settingsScrollTopRef = useRef(0);
   const previousPathnameRef = useRef(pathname);
   const headerHiddenRef = useRef(false);
@@ -242,13 +243,15 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
 
   // Switching deal tabs changes the content beneath the sticky chrome. Start
   // each newly selected tab at its own top rather than leaving the user at
-  // the previous tab's scroll offset. Keep the saved home position at zero
-  // when a link changes the filter before navigating back to `/` (for example
-  // a deal-statistics link into the Real Saver or Dodgy tab).
+  // the previous tab's scroll offset. Search also changes the shared filter,
+  // but it temporarily hides the home content; keep the home position intact
+  // across that overlay instead of treating it as a tab change.
   useLayoutEffect(() => {
+    const searchWasActive = previousSearchActiveRef.current;
     const filterChanged = previousDealFilterRef.current !== dealFilter;
     previousDealFilterRef.current = dealFilter;
     if (!filterChanged) return;
+    if (isSearchActive || searchWasActive) return;
 
     checkDealsScrollTopRef.current = 0;
     if (pathname !== "/") return;
@@ -274,7 +277,35 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
       window.cancelAnimationFrame(firstFrame);
       if (secondFrame !== null) window.cancelAnimationFrame(secondFrame);
     };
-  }, [dealFilter, pathname]);
+  }, [dealFilter, isSearchActive, pathname]);
+
+  // The home belts are removed while full-screen search is open, which can
+  // make the browser clamp this shared scroller's live scrollTop. Restore the
+  // saved home offset after the belts return, once their layout is measurable.
+  useLayoutEffect(() => {
+    if (pathname !== "/" || isSearchActive || !previousSearchActiveRef.current) return;
+
+    const restoreHomePosition = () => {
+      const element = scrollRef.current;
+      if (!element) return;
+      const top = Math.min(checkDealsScrollTopRef.current, Math.max(0, element.scrollHeight - element.clientHeight));
+      element.scrollTop = top;
+      lastScrollTopRef.current = top;
+      headerScrollAnchorRef.current = top;
+    };
+
+    restoreHomePosition();
+    let secondFrame: number | null = null;
+    const firstFrame = window.requestAnimationFrame(() => {
+      restoreHomePosition();
+      secondFrame = window.requestAnimationFrame(restoreHomePosition);
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame !== null) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [isSearchActive, pathname]);
 
   useEffect(
     () => () => {
@@ -301,6 +332,10 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
+    // Search changes and then restores the shared deal filter. Neither
+    // transition should reset the scroll/header state of the hidden home feed.
+    if (pathname === "/" && (isSearchActive || previousSearchActiveRef.current)) return;
+
     if (headerAnimationTimeoutRef.current) clearTimeout(headerAnimationTimeoutRef.current);
     headerAnimationGuardRef.current = false;
     lastScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
@@ -311,7 +346,13 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
       publishCheckDealsHeaderVisibility(false);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [dealFilter, pathname]);
+  }, [dealFilter, isSearchActive, pathname]);
+
+  // Update after the filter/header effects so they can detect both edges of
+  // the search transition and preserve the pre-search home state.
+  useEffect(() => {
+    previousSearchActiveRef.current = isSearchActive;
+  }, [isSearchActive]);
 
   useEffect(() => {
     if (pathname !== "/") return;
@@ -351,6 +392,11 @@ export default function ScrollContainer({ children }: { children: ReactNode }) {
   };
 
   const handleScroll = () => {
+    // While search is active, the home belts are hidden and the browser may
+    // clamp this outer scroller. Ignore that synthetic position so it cannot
+    // overwrite the saved home offset before search closes.
+    if (isSearchActive) return;
+
     const currentScrollTop = scrollRef.current?.scrollTop ?? 0;
     lastScrollTopRef.current = currentScrollTop;
     if (pathname === "/") checkDealsScrollTopRef.current = currentScrollTop;
