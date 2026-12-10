@@ -1389,6 +1389,12 @@ html[data-theme="dark"] .theme-loader-surface {
   animation: howItWorksEyeSpriteBlink 5.8s ease-in-out -4s infinite;
 }
 
+/* Hold the blink cycle until the hero and replacement eye artwork are ready. */
+.mascot-eye-animation-pending .how-it-works-eye-sprite,
+.mascot-eye-animation-pending .how-it-works-alert-pulse {
+  animation-play-state: paused;
+}
+
 .how-it-works-eye-sprite--left {
   top: 49.05%;
   left: 35.95%;
@@ -1408,12 +1414,42 @@ html[data-theme="dark"] .theme-loader-surface {
   animation: howItWorksEyeSpriteBlink 5.8s ease-in-out -4s infinite;
 }
 
+.mascot-image-animation-pending .onboarding-welcome-eye-copy,
+.mascot-image-animation-pending .onboarding-welcome-question-pulse,
+.mascot-image-animation-pending .onboarding-welcome-question-glow,
+.mascot-image-animation-pending .first-install-welcome-eye-copy {
+  animation-play-state: paused;
+}
+
 .onboarding-welcome-eye-copy--left {
   transform-origin: 42.02% 64.17%;
 }
 
 .onboarding-welcome-eye-copy--right {
   transform-origin: 58.1% 62.74%;
+}
+
+/* The first-install welcome art has larger, lower-set eyes than the tour art.
+   Reuse the source pixels inside fitted masks so the blink moves the drawn
+   eyes themselves instead of placing a second set of eyes over the mascot. */
+.first-install-welcome-eye-mask {
+  fill: #0c0c0c;
+  stroke: #0c0c0c;
+  stroke-width: 2px;
+  opacity: 1;
+}
+
+.first-install-welcome-eye-copy {
+  transform-box: view-box;
+  animation: howItWorksEyeSpriteBlink 5.8s ease-in-out -4s infinite;
+}
+
+.first-install-welcome-eye-copy--left {
+  transform-origin: 43.22% 51.67%;
+}
+
+.first-install-welcome-eye-copy--right {
+  transform-origin: 58.05% 48.33%;
 }
 
 .onboarding-welcome-question-pulse {

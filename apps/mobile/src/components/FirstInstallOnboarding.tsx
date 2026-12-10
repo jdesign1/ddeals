@@ -44,6 +44,8 @@ export default function FirstInstallOnboarding({
 }) {
   const [step, setStep] = useState<OnboardingStep>("welcome");
   const [activeQuizCase, setActiveQuizCase] = useState<DealDetectiveQuizCase | null>(null);
+  const [isWelcomeImageLoaded, setIsWelcomeImageLoaded] = useState(false);
+  const [isWelcomeOverlaySourceLoaded, setIsWelcomeOverlaySourceLoaded] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
   const visibleStep: OnboardingStep = step === "case-loading"
@@ -187,6 +189,7 @@ export default function FirstInstallOnboarding({
                   fill
                   sizes="100vw"
                   preload
+                  onLoad={() => setIsWelcomeImageLoaded(true)}
                   className={`object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none ${isWelcome ? "opacity-100" : "opacity-0"}`}
                 />
                 <Image
@@ -198,6 +201,43 @@ export default function FirstInstallOnboarding({
                   preload
                   className={`object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none ${!isWelcome ? "opacity-100" : "opacity-0"}`}
                 />
+                {isWelcome && !prefersReducedMotion && (
+                  <svg
+                    className={`pointer-events-none absolute inset-0 h-full w-full ${isWelcomeImageLoaded && isWelcomeOverlaySourceLoaded ? "" : "invisible mascot-image-animation-pending"}`}
+                    viewBox="0 0 1254 1254"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <image
+                        id="first-install-welcome-eye-source"
+                        href="/first-install-welcome.webp"
+                        width="1254"
+                        height="1254"
+                        onLoad={() => setIsWelcomeOverlaySourceLoaded(true)}
+                      />
+                      <clipPath id="first-install-welcome-left-eye-clip" clipPathUnits="userSpaceOnUse">
+                        <ellipse cx="542" cy="648" rx="88" ry="86" />
+                      </clipPath>
+                      <clipPath id="first-install-welcome-right-eye-clip" clipPathUnits="userSpaceOnUse">
+                        <ellipse cx="728" cy="606" rx="80" ry="85" />
+                      </clipPath>
+                    </defs>
+                    <ellipse className="first-install-welcome-eye-mask" cx="542" cy="648" rx="88" ry="86" />
+                    <ellipse className="first-install-welcome-eye-mask" cx="728" cy="606" rx="80" ry="85" />
+                    <g
+                      className="first-install-welcome-eye-copy first-install-welcome-eye-copy--left"
+                      clipPath="url(#first-install-welcome-left-eye-clip)"
+                    >
+                      <use href="#first-install-welcome-eye-source" />
+                    </g>
+                    <g
+                      className="first-install-welcome-eye-copy first-install-welcome-eye-copy--right"
+                      clipPath="url(#first-install-welcome-right-eye-clip)"
+                    >
+                      <use href="#first-install-welcome-eye-source" />
+                    </g>
+                  </svg>
+                )}
                 <div className="first-install-exclamation-layer" aria-hidden="true">
                   {isWelcome && (
                     <div className="first-install-exclamation-mask">
@@ -261,7 +301,7 @@ export default function FirstInstallOnboarding({
                     transition={{ duration: prefersReducedMotion ? 0 : 0.22, ease: "easeOut" }}
                   >
                     <button type="button" onClick={showExample} className="dd-btn dd-btn-primary min-h-12 w-full">
-                      {quizCase || isQuizCaseLoading ? "Show me how" : "Browse deals"}
+                      Continue
                     </button>
                   </motion.div>
                 ) : (

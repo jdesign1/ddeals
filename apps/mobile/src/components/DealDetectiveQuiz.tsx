@@ -2,7 +2,7 @@
 
 import { Check, ChevronLeft, LockKeyhole, Star, X } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { fetchPriceHistory90d, getAssessmentVerdict, type PriceHistoryPoint } from "@dodgey-deals/shared";
 import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/daily-game-availability";
@@ -64,8 +64,11 @@ interface SelectedPriceHistory {
   error: string | null;
 }
 
-function onboardingPriceStatement(candidate: DealDetectiveQuizCandidate, points: PriceHistoryPoint[]): string {
+function onboardingPriceStatement(candidate: DealDetectiveQuizCandidate, points: PriceHistoryPoint[]): ReactNode {
   const price = candidate.deal.price;
+  const emphasizedPrice = (value: number) => (
+    <strong className="font-bold tabular-nums text-stone-900">{currency(value)}</strong>
+  );
   const historicalPrices = points
     .map((point) => point.price)
     .filter((pointPrice) => Number.isFinite(pointPrice) && pointPrice > 0);
@@ -73,22 +76,22 @@ function onboardingPriceStatement(candidate: DealDetectiveQuizCandidate, points:
 
   if (candidate.kind === "real") {
     if (lowestPrice != null && price <= lowestPrice + 0.005) {
-      return `Real Saver — today’s $${price.toFixed(2)} is the lowest price we’ve seen in 90 days.`;
+      return <>Today&apos;s {emphasizedPrice(price)} is the lowest price we&apos;ve seen in 90 days.</>;
     }
     if (lowestPrice != null) {
       if (price <= lowestPrice * 1.05) {
-        return `Real Saver — today’s $${price.toFixed(2)} is close to the 90-day low of $${lowestPrice.toFixed(2)}.`;
+        return <>Today&apos;s {emphasizedPrice(price)} is close to the 90-day low of {emphasizedPrice(lowestPrice)}.</>;
       }
-      return `Real Saver — today’s $${price.toFixed(2)} is lower than usual, though we’ve seen it as low as $${lowestPrice.toFixed(2)}.`;
+      return <>Today&apos;s {emphasizedPrice(price)} is lower than usual, though we&apos;ve seen it as low as {emphasizedPrice(lowestPrice)}.</>;
     }
-    return "Real Saver — today’s price is lower than its usual price.";
+    return <>Today&apos;s {emphasizedPrice(price)} is lower than its usual price.</>;
   }
 
   if (lowestPrice != null && lowestPrice < price - 0.005) {
     const difference = price - lowestPrice;
-    return `Dodgy Deal — we’ve seen it for $${lowestPrice.toFixed(2)} before. Today’s $${price.toFixed(2)} is $${difference.toFixed(2)} more.`;
+    return <>We&apos;ve seen it for {emphasizedPrice(lowestPrice)} before. Today&apos;s {emphasizedPrice(price)} is {emphasizedPrice(difference)} more.</>;
   }
-  return "Dodgy Deal — it has been cheaper during past specials, so today’s price is higher than a good special.";
+  return <>It has been cheaper during past specials, so today&apos;s {emphasizedPrice(price)} is higher than a good special.</>;
 }
 
 function StreakStarBurst() {
@@ -342,7 +345,7 @@ function DealDetectiveQuizContent({
               <p className="text-lg font-black tabular-nums text-stone-900">{currency(candidate.deal.price)}</p>
               <StoreLogoBadge store={candidate.deal.store} variant="compact" />
             </div>
-            {answered && (
+            {answered && !onboardingMode && (
               <span className={`mt-2 inline-flex w-fit items-center gap-1 rounded-full px-2 py-1 dd-type-meta dd-type-meta-strong ${verdictBadgeClass}`}>
                 {isCorrect ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : isSelected ? <X className="h-3.5 w-3.5" aria-hidden="true" /> : null}
                 {verdictLabel}
@@ -435,7 +438,7 @@ function DealDetectiveQuizContent({
         )}
       </AnimatePresence>
 
-      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-14" : "pt-20") : ""} ${hideTopImage && !showPriceHistory ? "justify-center" : ""}`}>
+      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-6" : "pt-20") : ""} ${hideTopImage && !showPriceHistory && !onboardingMode ? "justify-center" : ""}`}>
         {!showPriceHistory ? (
           <div className="text-center">
             <h2
@@ -471,14 +474,9 @@ function DealDetectiveQuizContent({
             <p id="new-specials-description" className="sr-only">Review the selected item&apos;s current price against its 90-day price history.</p>
           </>
         )}
-        <div className={isOnboardingHistory ? "my-auto flex flex-col gap-4" : "contents"}>
+        <div className={isOnboardingHistory ? "flex flex-col gap-4" : "contents"}>
         {isOnboardingHistory && selectedCandidate && (
           <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white shadow-xs">
-            <div className="px-3 pb-2 pt-3">
-              <span className={`inline-flex rounded-full px-3 py-1 dd-type-secondary dd-type-secondary-strong ${selectedCandidate.kind === "dodgy" ? "bg-alert-100 text-alert-900" : "bg-fair-100 text-fair-900"}`}>
-                {selectedCandidate.kind === "dodgy" ? "Dodgy Deal" : "Real Saver"}
-              </span>
-            </div>
             <CompactProductInfoCard
               productName={selectedCandidate.product.name}
               productBrand={selectedCandidate.product.brand}
@@ -510,8 +508,8 @@ function DealDetectiveQuizContent({
               <p className={`mt-2 text-stone-600 ${onboardingMode ? "dd-type-secondary" : "dd-type-meta leading-4"}`}>
                 {onboardingMode && selectedCandidate
                   ? selectedCandidate.kind === "real"
-                    ? "Real Saver — it’s cheaper than its recent prices."
-                    : "Dodgy Deal — it’s been cheaper before."
+                    ? "It’s cheaper than its recent prices."
+                    : "It’s been cheaper before."
                   : accessToken
                     ? "Answer saved."
                     : <><LockKeyhole className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Sign in to save your detective score.</>}
@@ -549,8 +547,11 @@ function DealDetectiveQuizContent({
                 compact={onboardingMode}
               />
               {onboardingPriceSummary && (
-                <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-left" role="status" aria-live="polite">
-                  <p className="dd-type-secondary leading-5 text-stone-700">{onboardingPriceSummary}</p>
+                <div className="mt-5 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-left" role="status" aria-live="polite">
+                  <span className={`inline-flex rounded-full px-3 py-1 dd-type-meta dd-type-meta-strong ${selectedCandidate.kind === "dodgy" ? "bg-alert-100 text-alert-900" : "bg-fair-100 text-fair-900"}`}>
+                    {selectedCandidate.kind === "dodgy" ? "Dodgy Deal" : "Real Saver"}
+                  </span>
+                  <p className="mt-2 dd-type-secondary leading-5 text-stone-700">{onboardingPriceSummary}</p>
                 </div>
               )}
               {!onboardingMode && streakLength >= 2 && (
@@ -600,23 +601,13 @@ function DealDetectiveQuizContent({
         ) : (
           <div className={`sticky bottom-0 z-30 -mx-5 bg-[var(--color-paper)] px-5 pb-6 pt-3 ${isOnboardingHistory ? "" : "mt-auto"}`}>
             <div className="relative h-14">
-              <AnimatePresence initial={false} mode="sync">
-                {onboardingMode ? (
-                  <motion.button
-                    key={showPriceHistory ? "continue-onboarding" : "skip-onboarding"}
-                    type="button"
-                    onClick={onDone}
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
-                    className={showPriceHistory
-                      ? "dd-btn dd-btn-primary absolute inset-0 w-full cursor-pointer"
-                      : "absolute bottom-0 right-0 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-semibold text-stone-500 underline underline-offset-4 transition-colors hover:text-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2"}
-                  >
-                    {showPriceHistory ? "Continue" : "Skip"}
-                  </motion.button>
-                ) : answered ? (
+              {onboardingMode ? (
+                <button type="button" onClick={onDone} className="dd-btn dd-btn-primary absolute inset-0 w-full cursor-pointer">
+                  Continue
+                </button>
+              ) : (
+                <AnimatePresence initial={false} mode="sync">
+                {answered ? (
                   <motion.button
                     key="close-case"
                     type="button"
@@ -642,6 +633,7 @@ function DealDetectiveQuizContent({
                   </motion.p>
                 )}
               </AnimatePresence>
+              )}
             </div>
           </div>
         )}
