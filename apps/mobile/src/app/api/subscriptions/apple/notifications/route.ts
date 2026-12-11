@@ -14,6 +14,7 @@ import {
   safeTransactionPayload,
   upsertAppleEntitlements,
 } from "@/lib/apple-subscription-server";
+import { isAppleTipProductId } from "@/lib/apple-tip-products";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,9 +59,35 @@ export async function POST(request: Request) {
     }
 
     if (!transaction.productId) throw new AppleSubscriptionConfigurationError("Apple notification has no product ID");
-    const entitlementKeys = getEntitlementKeys(config, transaction.productId);
     const notificationType = String(notification.notificationType ?? "");
     const subtype = notification.subtype ? String(notification.subtype) : undefined;
+
+    if (isAppleTipProductId(transaction.productId)) {
+      await recordAppleEvent({
+        accounts,
+        eventId: `notification:${eventId}`,
+        eventType: notificationType || "UNKNOWN",
+        transaction,
+        payload: { ...notificationPayload, transaction: safeTransactionPayload(transaction) },
+        processedAt: new Date().toISOString(),
+      });
+      if (notificationType === "REFUND" || notificationType === "REVOKE" || transaction.revocationDate) {
+        const { error } = await accounts
+          .from("support_donations")
+          .update({ refunded_at: new Date().toISOString(), donor_name: null })
+          .eq("provider_transaction_id", transaction.transactionId ?? "");
+        if (error) throw error;
+      } else if (notificationType === "REFUND_REVERSED") {
+        const { error } = await accounts
+          .from("support_donations")
+          .update({ refunded_at: null })
+          .eq("provider_transaction_id", transaction.transactionId ?? "");
+        if (error) throw error;
+      }
+      return Response.json({ ok: true }, { headers: NO_STORE_HEADERS });
+    }
+
+    const entitlementKeys = getEntitlementKeys(config, transaction.productId);
     const accountId = transaction.appAccountToken;
     if (!isUuid(accountId)) {
       await recordAppleEvent({

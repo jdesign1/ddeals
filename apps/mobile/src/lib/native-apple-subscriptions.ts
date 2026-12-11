@@ -23,8 +23,9 @@ export interface AppleSubscriptionTransaction {
 interface DodgySubscriptionsPlugin {
   getProducts(options: { productIds: string[] }): Promise<{ products: AppleSubscriptionProduct[] }>;
   getTipProducts(): Promise<{ products: AppleSubscriptionProduct[] }>;
+  getUnfinishedTips(): Promise<{ transactions: Array<{ productId: string; transactionId: string; jwsRepresentation: string }> }>;
   purchase(options: { productId: string; appAccountToken: string }): Promise<AppleSubscriptionTransaction>;
-  purchaseTip(options: { productId: string }): Promise<{ productId: string; transactionId: string }>;
+  purchaseTip(options: { productId: string; appAccountToken?: string }): Promise<{ productId: string; transactionId: string; jwsRepresentation: string }>;
   currentEntitlements(): Promise<{ transactions: AppleSubscriptionTransaction[] }>;
   restore(): Promise<{ transactions: AppleSubscriptionTransaction[] }>;
   finish(options: { transactionId: string; productId: string }): Promise<{ finished: boolean }>;

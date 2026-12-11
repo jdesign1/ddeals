@@ -2,20 +2,34 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Heart, LoaderCircle } from "lucide-react";
+import { CheckCircle2, HandHeart, Heart, LoaderCircle } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import ButtonSpinner from "@/components/ButtonSpinner";
 import WinkMascot from "@/components/WinkMascot";
+import { useAuthStatus } from "@/lib/auth-context";
 import { usePageHeader } from "@/lib/header-context";
 import {
   isNativeAppleSubscriptionsAvailable,
 } from "@/lib/native-apple-subscriptions";
 import {
+  finishAppleTipPurchase,
+  loadUnfinishedAppleTips,
   loadAppleTipProducts,
   purchaseAppleTip,
   tipProductLabel,
   type AppleTipProduct,
 } from "@/lib/native-apple-tips";
+import {
+  formatDonationAge,
+  formatDonationAmount,
+  loadDonationHistory,
+  readPendingAppleDonations,
+  recordAppleDonation,
+  removePendingAppleDonation,
+  savePendingAppleDonation,
+  type DonationHistoryItem,
+  type PendingAppleDonation,
+} from "@/lib/donation-history";
 
 function purchaseErrorCode(error: unknown): string | null {
   if (!error || typeof error !== "object" || !("code" in error)) return null;
@@ -25,6 +39,7 @@ function purchaseErrorCode(error: unknown): string | null {
 export default function SupportDodgyDealPage() {
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const { user, profile, session, loading: authLoading, isAnonymousSession } = useAuthStatus();
   const purchaseInFlight = useRef(false);
   const [products, setProducts] = useState<AppleTipProduct[]>([]);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
@@ -34,7 +49,13 @@ export default function SupportDodgyDealPage() {
   const [busy, setBusy] = useState(false);
   const [purchaseMessage, setPurchaseMessage] = useState<string | null>(null);
   const [tipped, setTipped] = useState(false);
+  const [showDonorName, setShowDonorName] = useState(false);
+  const [donations, setDonations] = useState<DonationHistoryItem[]>([]);
+  const [donationCount, setDonationCount] = useState(0);
+  const [donationHistoryWarning, setDonationHistoryWarning] = useState<string | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   const nativeAvailable = isNativeAppleSubscriptionsAvailable();
+  const canShareName = Boolean(user && !isAnonymousSession && profile?.full_name?.trim());
 
   usePageHeader("Support Dodgy Deal", () => router.back());
 
@@ -55,6 +76,73 @@ export default function SupportDodgyDealPage() {
     return () => { cancelled = true; };
   }, [retryCount]);
 
+  useEffect(() => {
+    if (authLoading) return;
+    let cancelled = false;
+    void (async () => {
+      const pendingByTransactionId = new Map(
+        readPendingAppleDonations().map((donation) => [donation.transactionId, donation]),
+      );
+      try {
+        const unfinishedTips = await loadUnfinishedAppleTips();
+        for (const tip of unfinishedTips) {
+          if (pendingByTransactionId.has(tip.transactionId)) continue;
+          const donation: PendingAppleDonation = {
+            productId: tip.productId,
+            transactionId: tip.transactionId,
+            signedTransaction: tip.jwsRepresentation,
+            accountId: null,
+            showName: false,
+          };
+          pendingByTransactionId.set(tip.transactionId, donation);
+          savePendingAppleDonation(donation);
+        }
+      } catch {
+        // Keep the local queue available if StoreKit recovery cannot be read.
+      }
+
+      for (const donation of pendingByTransactionId.values()) {
+        const sameAccount = Boolean(
+          donation.accountId
+          && user?.id === donation.accountId
+          && !isAnonymousSession
+          && session?.access_token,
+        );
+        try {
+          await recordAppleDonation(donation, {
+            accessToken: sameAccount ? session?.access_token : null,
+            showName: sameAccount && donation.showName,
+          });
+          removePendingAppleDonation(donation.transactionId);
+          if (nativeAvailable) {
+            await finishAppleTipPurchase(donation.transactionId, donation.productId);
+          }
+        } catch {
+          // Retry on the next visit; the tip itself has already completed with Apple.
+        }
+      }
+
+      try {
+        const history = await loadDonationHistory();
+        if (!cancelled) {
+          setDonations(history.donations);
+          setDonationCount(history.total);
+          setDonationHistoryWarning(null);
+        }
+      } catch {
+        // Keep the optional history section hidden when its public feed is unavailable.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [authLoading, isAnonymousSession, nativeAvailable, session?.access_token, user?.id]);
+
+  useEffect(() => {
+    const updateNow = () => setNow(Date.now());
+    updateNow();
+    const timer = window.setInterval(updateNow, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const selectedProduct = products.find((product) => product.id === selectedProductId)
     ?? products.find((product) => product.id.endsWith(".medium"))
     ?? products[0]
@@ -66,7 +154,42 @@ export default function SupportDodgyDealPage() {
     setBusy(true);
     setPurchaseMessage(null);
     try {
-      await purchaseAppleTip(selectedProduct.id);
+      const linkedAccountId = user && !isAnonymousSession ? user.id : null;
+      const transaction = await purchaseAppleTip(selectedProduct.id, linkedAccountId);
+      const donation: PendingAppleDonation = {
+        productId: transaction.productId,
+        transactionId: transaction.transactionId,
+        signedTransaction: transaction.jwsRepresentation,
+        accountId: linkedAccountId,
+        showName: canShareName && showDonorName,
+      };
+      savePendingAppleDonation(donation);
+      let recorded = false;
+      try {
+        await recordAppleDonation(donation, {
+          accessToken: linkedAccountId ? session?.access_token : null,
+          showName: donation.showName,
+        });
+        recorded = true;
+        removePendingAppleDonation(donation.transactionId);
+        setDonationHistoryWarning(null);
+        try {
+          await finishAppleTipPurchase(donation.transactionId, donation.productId);
+        } catch {
+          // StoreKit can retry finishing later; the verified donation is saved.
+        }
+      } catch {
+        setDonationHistoryWarning("Your tip went through with Apple. We’ll retry adding it to the donations history the next time you open this page.");
+      }
+      if (recorded) {
+        try {
+          const history = await loadDonationHistory();
+          setDonations(history.donations);
+          setDonationCount(history.total);
+        } catch {
+          // The donation was recorded; the optional feed can refresh next time.
+        }
+      }
       setTipped(true);
     } catch (error) {
       const code = purchaseErrorCode(error);
@@ -176,6 +299,21 @@ export default function SupportDodgyDealPage() {
                   );
                 })}
               </fieldset>
+              {canShareName && (
+                <div className="mt-4 rounded-xl bg-stone-50 px-4 py-3">
+                  <label className="flex cursor-pointer items-start gap-3 dd-type-secondary text-stone-700">
+                    <input
+                      type="checkbox"
+                      checked={showDonorName}
+                      onChange={(event) => setShowDonorName(event.target.checked)}
+                      disabled={busy}
+                      className="mt-0.5 h-4 w-4 accent-emerald-700"
+                    />
+                    <span>Show my profile name in the public donations history.</span>
+                  </label>
+                  <p className="ml-7 mt-1 dd-type-meta text-stone-500">Your tip amount is shown either way. Otherwise, your name appears as Anonymous.</p>
+                </div>
+              )}
               <button
                 type="button"
                 disabled={busy || !selectedProduct}
@@ -191,6 +329,38 @@ export default function SupportDodgyDealPage() {
             </>
           )}
         </section>
+      )}
+
+      {donations.length > 0 && (
+        <section className="overflow-hidden rounded-[2rem] border border-stone-200 bg-white" aria-labelledby="donation-history-title">
+          <div className="border-b border-stone-100 px-5 py-4">
+            <h2 id="donation-history-title" className="dd-type-section text-stone-900">
+              Donations ({new Intl.NumberFormat("en-NZ", { notation: "compact", maximumFractionDigits: 1 }).format(donationCount)})
+            </h2>
+          </div>
+          <ol className="divide-y divide-stone-100 px-4">
+            {donations.map((donation) => (
+              <li key={donation.id} className="flex items-center gap-4 py-4">
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-emerald-50" aria-hidden="true">
+                  <HandHeart className="h-7 w-7 text-emerald-700" strokeWidth={1.8} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-lg leading-6 text-stone-800">{donation.donor_name ?? "Anonymous"}</span>
+                  <span className="mt-0.5 flex items-center gap-2 text-base leading-6 text-stone-500">
+                    <strong className="font-extrabold text-stone-900">{formatDonationAmount(donation.amount_milliunits, donation.currency_code)}</strong>
+                    <span aria-hidden="true">•</span>
+                    <time dateTime={donation.donated_at}>{now === null ? "" : formatDonationAge(donation.donated_at, now)}</time>
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+      {donationHistoryWarning && tipped && (
+        <p role="status" className="rounded-xl bg-stone-50 px-4 py-3 dd-type-secondary text-stone-600">
+          {donationHistoryWarning}
+        </p>
       )}
     </main>
   );

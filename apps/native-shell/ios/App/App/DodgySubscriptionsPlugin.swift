@@ -9,6 +9,7 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getProducts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getTipProducts", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getUnfinishedTips", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchaseTip", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "currentEntitlements", returnType: CAPPluginReturnPromise),
@@ -17,7 +18,6 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     private var updatesTask: Task<Void, Never>?
-    private var tipRecoveryTask: Task<Void, Never>?
     private var unfinishedTransactions: [UInt64: Transaction] = [:]
     // Keep these IDs aligned with apps/mobile/src/lib/native-apple-tips.ts.
     private let tipProductIds: Set<String> = [
@@ -32,7 +32,11 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard let self else { return }
                 guard case .verified(let transaction) = result else { continue }
                 if self.tipProductIds.contains(transaction.productID) {
-                    await transaction.finish()
+                    if transaction.revocationDate != nil {
+                        await transaction.finish()
+                        continue
+                    }
+                    self.unfinishedTransactions[transaction.id] = transaction
                     continue
                 }
                 self.unfinishedTransactions[transaction.id] = transaction
@@ -40,19 +44,10 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                 self.notifyListeners("transactionUpdated", data: ["transaction": payload])
             }
         }
-        tipRecoveryTask = Task { @MainActor [weak self] in
-            for await result in Transaction.unfinished {
-                guard let self else { return }
-                guard case .verified(let transaction) = result,
-                      self.tipProductIds.contains(transaction.productID) else { continue }
-                await transaction.finish()
-            }
-        }
     }
 
     deinit {
         updatesTask?.cancel()
-        tipRecoveryTask?.cancel()
     }
 
     @objc func getProducts(_ call: CAPPluginCall) {
@@ -102,6 +97,27 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @objc func getUnfinishedTips(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            var transactions: [[String: String]] = []
+            for await result in Transaction.unfinished {
+                guard case .verified(let transaction) = result,
+                      self.tipProductIds.contains(transaction.productID) else { continue }
+                if transaction.revocationDate != nil {
+                    await transaction.finish()
+                    continue
+                }
+                self.unfinishedTransactions[transaction.id] = transaction
+                transactions.append([
+                    "productId": transaction.productID,
+                    "transactionId": String(transaction.id),
+                    "jwsRepresentation": result.jwsRepresentation
+                ])
+            }
+            call.resolve(["transactions": transactions])
+        }
+    }
+
     @objc func purchase(_ call: CAPPluginCall) {
         guard let productId = call.getString("productId"), !productId.isEmpty,
               let accountToken = call.getString("appAccountToken"),
@@ -143,6 +159,7 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("That support option is not available.", "INVALID_ARGUMENT")
             return
         }
+        let accountToken = call.getString("appAccountToken").flatMap(UUID.init(uuidString:))
 
         Task { @MainActor in
             do {
@@ -151,7 +168,10 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.reject("That support option is not available.", "PRODUCT_NOT_FOUND")
                     return
                 }
-                let result = try await product.purchase()
+                let purchaseOptions: Set<Product.PurchaseOption> = accountToken.map {
+                    [.appAccountToken($0)]
+                } ?? []
+                let result = try await product.purchase(options: purchaseOptions)
                 switch result {
                 case .success(let verification):
                     guard case .verified(let transaction) = verification,
@@ -159,13 +179,15 @@ public class DodgySubscriptionsPlugin: CAPPlugin, CAPBridgedPlugin {
                         call.reject("Apple could not verify this tip.", "TRANSACTION_UNVERIFIED")
                         return
                     }
-                    // The tip gives no entitlement. Acknowledging its verified
-                    // purchase completes delivery before StoreKit cleanup.
+                    // Keep the consumable unfinished until the server has
+                    // recorded Apple's signed transaction. JavaScript calls
+                    // finish only after that write succeeds.
+                    self.unfinishedTransactions[transaction.id] = transaction
                     call.resolve([
                         "productId": productId,
-                        "transactionId": String(transaction.id)
+                        "transactionId": String(transaction.id),
+                        "jwsRepresentation": verification.jwsRepresentation
                     ])
-                    await transaction.finish()
                 case .userCancelled:
                     call.reject("The Apple purchase was cancelled.", "USER_CANCELLED")
                 case .pending:
