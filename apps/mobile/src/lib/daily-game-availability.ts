@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, rememberVerifiedDailyGameChallenge } from "./daily-game-challenge";
+import { useEffect, useRef, useState } from "react";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, readVerifiedDailyGameChallenge, rememberVerifiedDailyGameChallenge } from "./daily-game-challenge";
 
 export const DAILY_GAME_UNAVAILABLE_EVENT = "dd-daily-game-unavailable";
 export const DAILY_GAME_CASE_POOL_REFRESH_EVENT = "dd-daily-game-case-pool-refresh";
@@ -35,30 +37,45 @@ function requestCasePoolRefresh() {
 export function useDailyGameAvailability(query: string | null, expectedSide: string, scopeKey: string, accessToken: string | null): { ready: boolean; loading: boolean } {
   const key = JSON.stringify([query, expectedSide, scopeKey]);
   const [availability, setAvailability] = useState<DailyGameAvailabilityState>({ key: null, status: "unavailable" });
+  const confirmedAvailabilityKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!query) return;
+    if (confirmedAvailabilityKeyRef.current !== key) confirmedAvailabilityKeyRef.current = null;
     let controller: AbortController | null = null;
     let retryTimer: number | null = null;
     let retryAttempt = 0;
     let lastCasePoolRefreshAt = 0;
+    let wasBackgrounded = false;
+    let lastForegroundRecoveryAt = 0;
+    let nativeAppHandle: { remove: () => Promise<void> } | undefined;
+    let cancelled = false;
     const clearRetry = () => {
       if (retryTimer === null) return;
       window.clearTimeout(retryTimer);
       retryTimer = null;
     };
     const retry = () => {
-      setAvailability({ key, status: "loading" });
+      if (confirmedAvailabilityKeyRef.current !== key) setAvailability({ key, status: "loading" });
       const delay = Math.min(1_000 * (2 ** Math.min(retryAttempt, 5)), 30_000);
       retryAttempt = Math.min(retryAttempt + 1, 5);
       retryTimer = window.setTimeout(check, delay);
     };
     const check = () => {
       clearRetry();
+      const cachedChallenge = readVerifiedDailyGameChallenge(query, expectedSide, accessToken);
+      if (cachedChallenge) {
+        controller?.abort();
+        controller = null;
+        confirmedAvailabilityKeyRef.current = key;
+        retryAttempt = 0;
+        setAvailability({ key, status: "ready" });
+        return;
+      }
       controller?.abort();
       const request = new AbortController();
       controller = request;
-      setAvailability({ key, status: "loading" });
+      if (confirmedAvailabilityKeyRef.current !== key) setAvailability({ key, status: "loading" });
       const gameType = query.includes("gameType=supermarket-showdown") ? "showdown" : "deal-detective";
       const timingKey = `dd:daily-game:${gameType}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
       const finishTiming = (outcome: "ready" | "unavailable") => {
@@ -91,6 +108,7 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
             if (isQuizChallengeFresh(challenge)) {
               retryAttempt = 0;
               rememberVerifiedDailyGameChallenge(query, expectedSide, accessToken, challenge);
+              confirmedAvailabilityKeyRef.current = key;
               finishTiming("ready");
               setAvailability({ key, status: "ready" });
               return;
@@ -114,6 +132,7 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
             return;
           }
           if (!request.signal.aborted) {
+            confirmedAvailabilityKeyRef.current = null;
             finishTiming("unavailable");
             setAvailability({ key, status: "unavailable" });
           }
@@ -122,28 +141,57 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
           if (!request.signal.aborted) retry();
         });
     };
-    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    const recoverIfStillChecking = () => {
+      if (!wasBackgrounded) return;
+      wasBackgrounded = false;
+      // WKWebView can deliver both appStateChange and visibility/pageshow for
+      // the same foreground. Recover an unresolved check once, but leave a
+      // confirmed game alone; the game screen validates its challenge on entry.
+      if (confirmedAvailabilityKeyRef.current === key || Date.now() - lastForegroundRecoveryAt < 1_000) return;
+      lastForegroundRecoveryAt = Date.now();
+      check();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") wasBackgrounded = true;
+      else recoverIfStillChecking();
+    };
+    const onPageHide = () => { wasBackgrounded = true; };
+    const onPageShow = () => recoverIfStillChecking();
     const onUnavailable = (event: Event) => {
       if ((event as CustomEvent<string>).detail !== query) return;
       controller?.abort();
       clearRetry();
+      confirmedAvailabilityKeyRef.current = null;
       setAvailability({ key, status: "unavailable" });
     };
     const onRecheck = (event: Event) => {
       if ((event as CustomEvent<string>).detail === query) check();
     };
     check();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onVisible);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     window.addEventListener(DAILY_GAME_UNAVAILABLE_EVENT, onUnavailable);
     window.addEventListener(DAILY_GAME_RECHECK_EVENT, onRecheck);
+    if (Capacitor.isNativePlatform()) {
+      void App.addListener("appStateChange", ({ isActive }) => {
+        if (!isActive) wasBackgrounded = true;
+        else recoverIfStillChecking();
+      }).then((handle) => {
+        if (cancelled) void handle.remove();
+        else nativeAppHandle = handle;
+      });
+    }
     return () => {
+      cancelled = true;
       controller?.abort();
       clearRetry();
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onVisible);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener(DAILY_GAME_UNAVAILABLE_EVENT, onUnavailable);
       window.removeEventListener(DAILY_GAME_RECHECK_EVENT, onRecheck);
+      void nativeAppHandle?.remove();
     };
   }, [query, expectedSide, key, accessToken]);
 
