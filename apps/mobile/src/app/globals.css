@@ -1366,9 +1366,9 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 
 .daily-games-mascot-eye-mask {
-  fill: #0b0b09;
-  stroke: #0b0b09;
-  stroke-width: 2px;
+  fill: #0c0c0c;
+  stroke: #0c0c0c;
+  stroke-width: 4px;
 }
 
 .daily-games-mascot-eye-copy {
@@ -1377,11 +1377,11 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 
 .daily-games-mascot-eye-copy--left {
-  transform-origin: 43.5% 46.5%;
+  transform-origin: 44.34% 46.97%;
 }
 
 .daily-games-mascot-eye-copy--right {
-  transform-origin: 60.84% 45.82%;
+  transform-origin: 59.49% 46.97%;
 }
 
 .daily-games-mascot-eye-copy--initial {
