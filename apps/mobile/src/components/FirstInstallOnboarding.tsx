@@ -46,8 +46,10 @@ export default function FirstInstallOnboarding({
   const [activeQuizCase, setActiveQuizCase] = useState<DealDetectiveQuizCase | null>(null);
   const [isWelcomeImageLoaded, setIsWelcomeImageLoaded] = useState(false);
   const [isWelcomeOverlaySourceLoaded, setIsWelcomeOverlaySourceLoaded] = useState(false);
+  const [isWelcomeInitialBlinkComplete, setIsWelcomeInitialBlinkComplete] = useState(false);
   const [isInspectImageLoaded, setIsInspectImageLoaded] = useState(false);
   const [isInspectOverlaySourceLoaded, setIsInspectOverlaySourceLoaded] = useState(false);
+  const [isInspectInitialBlinkComplete, setIsInspectInitialBlinkComplete] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
   const visibleStep: OnboardingStep = step === "case-loading"
@@ -228,8 +230,9 @@ export default function FirstInstallOnboarding({
                     <g transform="rotate(-11 542 648)">
                       <ellipse className="first-install-welcome-eye-mask" cx="542" cy="648" rx="91" ry="89" />
                       <g
-                        className="first-install-welcome-eye-copy first-install-welcome-eye-copy--left"
+                        className={`first-install-welcome-eye-copy first-install-welcome-eye-copy--left ${isWelcomeInitialBlinkComplete ? "" : "first-install-welcome-eye-copy--initial"}`}
                         clipPath="url(#first-install-welcome-left-eye-clip)"
+                        onAnimationEnd={() => setIsWelcomeInitialBlinkComplete(true)}
                       >
                         <use href="#first-install-welcome-eye-source" />
                       </g>
@@ -237,7 +240,7 @@ export default function FirstInstallOnboarding({
                     <g transform="rotate(-11 728 606)">
                       <ellipse className="first-install-welcome-eye-mask" cx="728" cy="606" rx="83" ry="88" />
                       <g
-                        className="first-install-welcome-eye-copy first-install-welcome-eye-copy--right"
+                        className={`first-install-welcome-eye-copy first-install-welcome-eye-copy--right ${isWelcomeInitialBlinkComplete ? "" : "first-install-welcome-eye-copy--initial"}`}
                         clipPath="url(#first-install-welcome-right-eye-clip)"
                       >
                         <use href="#first-install-welcome-eye-source" />
@@ -274,10 +277,17 @@ export default function FirstInstallOnboarding({
                       className="first-install-inspect-eye-mask"
                       d="M756 552 C776 552 795 566 805 584 C814 600 814 622 808 641 C801 662 789 678 773 686 C756 692 738 688 724 678 C709 667 701 648 700 629 C699 609 705 589 716 574 C726 560 741 552 756 552 Z"
                     />
-                    <g className="first-install-inspect-eye-copy first-install-inspect-eye-copy--left" clipPath="url(#first-install-inspect-left-eye-clip)">
+                    <g
+                      className={`first-install-inspect-eye-copy first-install-inspect-eye-copy--left ${isInspectInitialBlinkComplete ? "" : "first-install-inspect-eye-copy--initial"}`}
+                      clipPath="url(#first-install-inspect-left-eye-clip)"
+                      onAnimationEnd={() => setIsInspectInitialBlinkComplete(true)}
+                    >
                       <use href="#first-install-inspect-eye-source" />
                     </g>
-                    <g className="first-install-inspect-eye-copy first-install-inspect-eye-copy--right" clipPath="url(#first-install-inspect-right-eye-clip)">
+                    <g
+                      className={`first-install-inspect-eye-copy first-install-inspect-eye-copy--right ${isInspectInitialBlinkComplete ? "" : "first-install-inspect-eye-copy--initial"}`}
+                      clipPath="url(#first-install-inspect-right-eye-clip)"
+                    >
                       <use href="#first-install-inspect-eye-source" />
                     </g>
                   </svg>

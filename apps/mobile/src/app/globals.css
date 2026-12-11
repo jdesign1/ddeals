@@ -1292,7 +1292,7 @@ html[data-theme="dark"] .theme-loader-surface {
 .wink-mascot--first-install-game .wink-mascot__pupil {
   transform-box: fill-box;
   transform-origin: center;
-  animation: firstInstallWelcomeEyeBlink 5.2s ease-in-out infinite;
+  animation: searchMascotBlink 5.8s ease-in-out infinite;
 }
 
 .wink-mascot--first-install-game .wink-mascot__wink-mask,
@@ -1324,19 +1324,32 @@ html[data-theme="dark"] .theme-loader-surface {
   }
 }
 
-@keyframes firstInstallWelcomeEyeBlink {
+@keyframes firstInstallWelcomeRecurringBlink {
   0%,
-  2.8%,
+  89%,
   100% {
     transform: scaleY(1);
   }
 
-  0.6%,
-  1.5% {
+  91%,
+  93% {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes firstInstallWelcomeEntranceBlink {
+  0%,
+  14%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  30%,
+  42% {
     transform: scaleY(0);
   }
 
-  2.1% {
+  60% {
     transform: scaleY(1);
   }
 }
@@ -1349,6 +1362,46 @@ html[data-theme="dark"] .theme-loader-surface {
 
   50% {
     transform: translateY(-3px);
+  }
+}
+
+.daily-games-mascot-eye-mask {
+  fill: #0b0b09;
+  stroke: #0b0b09;
+  stroke-width: 2px;
+}
+
+.daily-games-mascot-eye-copy {
+  transform-box: view-box;
+  animation: searchMascotBlink 5.8s ease-in-out infinite;
+}
+
+.daily-games-mascot-eye-copy--left {
+  transform-origin: 43.5% 46.5%;
+}
+
+.daily-games-mascot-eye-copy--right {
+  transform-origin: 60.84% 45.82%;
+}
+
+.daily-games-mascot-eye-copy--initial {
+  animation: dailyGamesMascotEntranceBlink 850ms ease-in-out 1 both;
+}
+
+@keyframes dailyGamesMascotEntranceBlink {
+  0%,
+  14%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  30%,
+  42% {
+    transform: scaleY(0.06);
+  }
+
+  60% {
+    transform: scaleY(1);
   }
 }
 
@@ -1465,7 +1518,8 @@ html[data-theme="dark"] .theme-loader-surface {
 .mascot-image-animation-pending .onboarding-welcome-question-pulse,
 .mascot-image-animation-pending .onboarding-welcome-question-glow,
 .mascot-image-animation-pending .first-install-welcome-eye-copy,
-.mascot-image-animation-pending .first-install-inspect-eye-copy {
+.mascot-image-animation-pending .first-install-inspect-eye-copy,
+.mascot-image-animation-pending .daily-games-mascot-eye-copy {
   animation-play-state: paused;
 }
 
@@ -1489,7 +1543,11 @@ html[data-theme="dark"] .theme-loader-surface {
 
 .first-install-welcome-eye-copy {
   transform-box: view-box;
-  animation: firstInstallWelcomeEyeBlink 5.2s ease-in-out infinite;
+  animation: firstInstallWelcomeRecurringBlink 5.8s ease-in-out infinite;
+}
+
+.first-install-welcome-eye-copy--initial {
+  animation: firstInstallWelcomeEntranceBlink 850ms ease-in-out 1 both;
 }
 
 .first-install-welcome-eye-copy--left {
@@ -1508,7 +1566,7 @@ html[data-theme="dark"] .theme-loader-surface {
 
 .first-install-inspect-eye-copy {
   transform-box: view-box;
-  animation-duration: 5.2s;
+  animation-duration: 5.8s;
   animation-timing-function: ease-in-out;
   animation-iteration-count: infinite;
 }
@@ -1521,6 +1579,20 @@ html[data-theme="dark"] .theme-loader-surface {
 .first-install-inspect-eye-copy--right {
   transform-origin: 60.29% 49.44%;
   animation-name: firstInstallInspectRightEyeBlink;
+}
+
+.first-install-inspect-eye-copy--initial.first-install-inspect-eye-copy--left {
+  animation-name: firstInstallInspectLeftEntranceBlink;
+  animation-duration: 850ms;
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
+}
+
+.first-install-inspect-eye-copy--initial.first-install-inspect-eye-copy--right {
+  animation-name: firstInstallInspectRightEntranceBlink;
+  animation-duration: 850ms;
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
 }
 
 .first-install-inspect-focus {
@@ -1539,34 +1611,60 @@ html[data-theme="dark"] .theme-loader-surface {
 
 @keyframes firstInstallInspectLeftEyeBlink {
   0%,
-  2.8%,
+  89%,
   100% {
     transform: rotate(8deg) scaleY(1) rotate(-8deg);
   }
 
-  0.6%,
-  1.5% {
+  91%,
+  93% {
+    transform: rotate(8deg) scaleY(0) rotate(-8deg);
+  }
+}
+
+@keyframes firstInstallInspectLeftEntranceBlink {
+  0%,
+  14%,
+  100% {
+    transform: rotate(8deg) scaleY(1) rotate(-8deg);
+  }
+
+  30%,
+  42% {
     transform: rotate(8deg) scaleY(0) rotate(-8deg);
   }
 
-  2.1% {
+  60% {
     transform: rotate(8deg) scaleY(1) rotate(-8deg);
   }
 }
 
 @keyframes firstInstallInspectRightEyeBlink {
   0%,
-  2.8%,
+  89%,
   100% {
     transform: rotate(10deg) scaleY(1) rotate(-10deg);
   }
 
-  0.6%,
-  1.5% {
+  91%,
+  93% {
+    transform: rotate(10deg) scaleY(0) rotate(-10deg);
+  }
+}
+
+@keyframes firstInstallInspectRightEntranceBlink {
+  0%,
+  14%,
+  100% {
+    transform: rotate(10deg) scaleY(1) rotate(-10deg);
+  }
+
+  30%,
+  42% {
     transform: rotate(10deg) scaleY(0) rotate(-10deg);
   }
 
-  2.1% {
+  60% {
     transform: rotate(10deg) scaleY(1) rotate(-10deg);
   }
 }
@@ -1764,6 +1862,10 @@ html[data-theme="dark"] .theme-loader-surface {
     opacity: 0;
   }
 
+  .first-install-welcome-eye-copy {
+    animation: none;
+  }
+
   .onboarding-welcome-question-cover {
     display: none;
   }
@@ -1794,7 +1896,8 @@ html[data-theme="dark"] .theme-loader-surface {
 
   .wink-mascot--first-install-game,
   .first-install-inspect-eye-copy,
-  .first-install-inspect-focus {
+  .first-install-inspect-focus,
+  .daily-games-mascot-eye-copy {
     animation: none;
   }
 

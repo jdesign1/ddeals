@@ -530,7 +530,7 @@ function DealDetectiveQuizContent({
               aria-label={`Price history evidence for ${selectedCandidate.product.name}`}
             >
               {onboardingMode ? (
-                <div className="px-1 pb-2 text-center">
+                <div className="px-1 pb-2 text-left">
                   <p className="font-display text-lg font-extrabold text-stone-900">Price history is the clue</p>
                 </div>
               ) : (

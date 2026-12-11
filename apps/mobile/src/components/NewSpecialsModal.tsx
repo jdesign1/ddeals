@@ -7,6 +7,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import type { DealFilter } from "@/lib/deal-filters";
 import BottomSheetPortal from "@/components/BottomSheetPortal";
 import DealDetectiveEntryCard from "@/components/DealDetectiveEntryCard";
+import DailyGamesMascotArtwork from "@/components/DailyGamesMascotArtwork";
 import type { LeaderboardEntry } from "@/components/DealDetectiveStreakLeaderboard";
 import MascotImage from "@/components/MascotImage";
 import type { DealDetectiveQuizCase, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
@@ -436,18 +437,7 @@ function NewSpecialsModal({
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="flex min-h-full flex-1 flex-col px-5 pb-6 pt-14"
                 >
-                  <div className="-mx-5 -mt-14 mb-5 aspect-[1.05/1] shrink-0 overflow-hidden rounded-t-3xl bg-fair-50">
-                    <MascotImage
-                      src="/deal-detective-case-mascot-wide.webp"
-                      darkSrc="/deal-detective-case-mascot-wide.webp"
-                      alt="Dodgy Deal mascot investigating supermarket deals"
-                      width={1024}
-                      height={931}
-                      sizes="(max-width: 480px) calc(100vw - 32px), 432px"
-                      unoptimized
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
+                  <DailyGamesMascotArtwork />
                   <div className="mb-5">
                     <h2 id="new-specials-title" className="mt-1 font-display text-2xl font-extrabold text-stone-900">Today’s games</h2>
                     <p id="new-specials-description" className="sr-only">Choose one of today’s deal-spotting games.</p>
