@@ -2,6 +2,7 @@
 
 import { Check, ChevronLeft, LockKeyhole, Star, X } from "lucide-react";
 import Image from "next/image";
+import WinkMascot from "@/components/WinkMascot";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { fetchPriceHistory90d, getAssessmentVerdict, type PriceHistoryPoint } from "@dodgey-deals/shared";
@@ -441,12 +442,15 @@ function DealDetectiveQuizContent({
       <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-6" : "pt-20") : ""} ${hideTopImage && !showPriceHistory && !onboardingMode ? "justify-center" : ""}`}>
         {!showPriceHistory ? (
           <div className="text-center">
+            {onboardingMode && (
+              <WinkMascot className="wink-mascot--first-install-game mx-auto mb-3" />
+            )}
             <h2
               ref={onboardingHeadingRef}
               id="new-specials-title"
               tabIndex={onboardingMode ? -1 : undefined}
               data-onboarding-focus={onboardingMode ? "true" : undefined}
-              className="mt-1 font-display text-xl font-extrabold text-stone-900 outline-none"
+              className={`mt-1 font-display font-extrabold text-stone-900 outline-none ${onboardingMode ? "text-lg leading-tight" : "text-xl"}`}
             >
               {onboardingMode
                 ? "Which special do you think is really cheaper?"
@@ -599,7 +603,7 @@ function DealDetectiveQuizContent({
             {!showPriceHistory && <p className="mt-2 text-center dd-type-meta dd-type-meta-strong text-stone-500">Case #{quizCase.caseNumber ?? 1}</p>}
           </div>
         ) : (
-          <div className={`sticky bottom-0 z-30 -mx-5 bg-[var(--color-paper)] px-5 pb-6 pt-3 ${isOnboardingHistory ? "" : "mt-auto"}`}>
+          <div className="sticky bottom-0 z-30 -mx-5 mt-auto bg-[var(--color-paper)] px-5 pb-safe-sm pt-3">
             <div className="relative h-14">
               {onboardingMode ? (
                 <button type="button" onClick={onDone} className="dd-btn dd-btn-primary absolute inset-0 w-full cursor-pointer">

@@ -1282,6 +1282,18 @@ html[data-theme="dark"] .theme-loader-surface {
   height: 48px;
 }
 
+.wink-mascot--first-install-game {
+  width: 64px;
+  height: 64px;
+}
+
+.wink-mascot--first-install-game .wink-mascot__eye-fill,
+.wink-mascot--first-install-game .wink-mascot__pupil {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: firstInstallWelcomeEyeBlink 5.2s ease-in-out infinite;
+}
+
 .wink-mascot--search .wink-mascot__eye-fill,
 .wink-mascot--search .wink-mascot__pupil,
 .wink-mascot--evidence-trigger .wink-mascot__eye-fill,
@@ -1302,6 +1314,27 @@ html[data-theme="dark"] .theme-loader-surface {
   91%,
   93% {
     transform: scaleY(0.06);
+  }
+}
+
+@keyframes firstInstallWelcomeEyeBlink {
+  0%,
+  4%,
+  84%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  1.5%,
+  2.7%,
+  88.5%,
+  90% {
+    transform: scaleY(0);
+  }
+
+  3.8%,
+  92% {
+    transform: scaleY(1);
   }
 }
 
@@ -1435,13 +1468,13 @@ html[data-theme="dark"] .theme-loader-surface {
 .first-install-welcome-eye-mask {
   fill: #0c0c0c;
   stroke: #0c0c0c;
-  stroke-width: 2px;
+  stroke-width: 4px;
   opacity: 1;
 }
 
 .first-install-welcome-eye-copy {
   transform-box: view-box;
-  animation: howItWorksEyeSpriteBlink 5.8s ease-in-out -4s infinite;
+  animation: firstInstallWelcomeEyeBlink 5.2s ease-in-out infinite;
 }
 
 .first-install-welcome-eye-copy--left {
@@ -1648,7 +1681,9 @@ html[data-theme="dark"] .theme-loader-surface {
   .wink-mascot--evidence-trigger .wink-mascot__eye-fill,
   .wink-mascot--evidence-trigger .wink-mascot__pupil,
   .wink-mascot--account-prompt .wink-mascot__eye-fill,
-  .wink-mascot--account-prompt .wink-mascot__pupil {
+  .wink-mascot--account-prompt .wink-mascot__pupil,
+  .wink-mascot--first-install-game .wink-mascot__eye-fill,
+  .wink-mascot--first-install-game .wink-mascot__pupil {
     animation: none;
   }
 

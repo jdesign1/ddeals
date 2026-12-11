@@ -216,25 +216,29 @@ export default function FirstInstallOnboarding({
                         onLoad={() => setIsWelcomeOverlaySourceLoaded(true)}
                       />
                       <clipPath id="first-install-welcome-left-eye-clip" clipPathUnits="userSpaceOnUse">
-                        <ellipse cx="542" cy="648" rx="88" ry="86" />
+                        <ellipse cx="542" cy="648" rx="91" ry="89" />
                       </clipPath>
                       <clipPath id="first-install-welcome-right-eye-clip" clipPathUnits="userSpaceOnUse">
-                        <ellipse cx="728" cy="606" rx="80" ry="85" />
+                        <ellipse cx="728" cy="606" rx="83" ry="88" />
                       </clipPath>
                     </defs>
-                    <ellipse className="first-install-welcome-eye-mask" cx="542" cy="648" rx="88" ry="86" />
-                    <ellipse className="first-install-welcome-eye-mask" cx="728" cy="606" rx="80" ry="85" />
-                    <g
-                      className="first-install-welcome-eye-copy first-install-welcome-eye-copy--left"
-                      clipPath="url(#first-install-welcome-left-eye-clip)"
-                    >
-                      <use href="#first-install-welcome-eye-source" />
+                    <g transform="rotate(-11 542 648)">
+                      <ellipse className="first-install-welcome-eye-mask" cx="542" cy="648" rx="91" ry="89" />
+                      <g
+                        className="first-install-welcome-eye-copy first-install-welcome-eye-copy--left"
+                        clipPath="url(#first-install-welcome-left-eye-clip)"
+                      >
+                        <use href="#first-install-welcome-eye-source" />
+                      </g>
                     </g>
-                    <g
-                      className="first-install-welcome-eye-copy first-install-welcome-eye-copy--right"
-                      clipPath="url(#first-install-welcome-right-eye-clip)"
-                    >
-                      <use href="#first-install-welcome-eye-source" />
+                    <g transform="rotate(-11 728 606)">
+                      <ellipse className="first-install-welcome-eye-mask" cx="728" cy="606" rx="83" ry="88" />
+                      <g
+                        className="first-install-welcome-eye-copy first-install-welcome-eye-copy--right"
+                        clipPath="url(#first-install-welcome-right-eye-clip)"
+                      >
+                        <use href="#first-install-welcome-eye-source" />
+                      </g>
                     </g>
                   </svg>
                 )}
