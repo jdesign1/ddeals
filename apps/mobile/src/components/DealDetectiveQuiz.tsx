@@ -456,7 +456,7 @@ function DealDetectiveQuizContent({
                 ? "Which special do you think is really cheaper?"
                 : questionKind === "real" ? "Which one is the Real Saver?" : "Which one is the Dodgy Deal?"}
             </h2>
-            <p id="new-specials-description" className={`mt-2 text-stone-600 ${onboardingMode ? "text-[1.0625rem] leading-6" : "dd-type-secondary leading-5"}`}>
+            <p id="new-specials-description" className={`text-stone-600 ${onboardingMode ? "mt-4 text-[1.0625rem] leading-6" : "mt-2 dd-type-secondary leading-5"}`}>
               {onboardingMode
                 ? "Tap the one you think is a real saving."
                 : questionKind === "real"

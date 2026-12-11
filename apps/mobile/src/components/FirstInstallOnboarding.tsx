@@ -46,6 +46,8 @@ export default function FirstInstallOnboarding({
   const [activeQuizCase, setActiveQuizCase] = useState<DealDetectiveQuizCase | null>(null);
   const [isWelcomeImageLoaded, setIsWelcomeImageLoaded] = useState(false);
   const [isWelcomeOverlaySourceLoaded, setIsWelcomeOverlaySourceLoaded] = useState(false);
+  const [isInspectImageLoaded, setIsInspectImageLoaded] = useState(false);
+  const [isInspectOverlaySourceLoaded, setIsInspectOverlaySourceLoaded] = useState(false);
   const prefersReducedMotion = useReducedMotion();
   const dialogRef = useRef<HTMLDivElement>(null);
   const visibleStep: OnboardingStep = step === "case-loading"
@@ -199,6 +201,7 @@ export default function FirstInstallOnboarding({
                   fill
                   sizes="100vw"
                   preload
+                  onLoad={() => setIsInspectImageLoaded(true)}
                   className={`object-cover transition-opacity duration-300 ease-out motion-reduce:transition-none ${!isWelcome ? "opacity-100" : "opacity-0"}`}
                 />
                 {isWelcome && !prefersReducedMotion && (
@@ -241,6 +244,46 @@ export default function FirstInstallOnboarding({
                       </g>
                     </g>
                   </svg>
+                )}
+                {!isWelcome && !prefersReducedMotion && (
+                  <svg
+                    className={`pointer-events-none absolute inset-0 h-full w-full ${isInspectImageLoaded && isInspectOverlaySourceLoaded ? "" : "invisible mascot-image-animation-pending"}`}
+                    viewBox="0 0 1254 1254"
+                    aria-hidden="true"
+                  >
+                    <defs>
+                      <image
+                        id="first-install-inspect-eye-source"
+                        href="/first-install-inspect.webp"
+                        width="1254"
+                        height="1254"
+                        onLoad={() => setIsInspectOverlaySourceLoaded(true)}
+                      />
+                      <clipPath id="first-install-inspect-left-eye-clip" clipPathUnits="userSpaceOnUse">
+                        <path d="M617 568 C644 568 670 580 687 600 C701 616 702 640 697 658 C692 683 678 703 658 715 C640 726 616 728 595 719 C573 710 558 691 552 668 C546 648 550 625 559 606 C570 584 592 570 617 568 Z" />
+                      </clipPath>
+                      <clipPath id="first-install-inspect-right-eye-clip" clipPathUnits="userSpaceOnUse">
+                        <path d="M756 552 C776 552 795 566 805 584 C814 600 814 622 808 641 C801 662 789 678 773 686 C756 692 738 688 724 678 C709 667 701 648 700 629 C699 609 705 589 716 574 C726 560 741 552 756 552 Z" />
+                      </clipPath>
+                    </defs>
+                    <path
+                      className="first-install-inspect-eye-mask"
+                      d="M617 568 C644 568 670 580 687 600 C701 616 702 640 697 658 C692 683 678 703 658 715 C640 726 616 728 595 719 C573 710 558 691 552 668 C546 648 550 625 559 606 C570 584 592 570 617 568 Z"
+                    />
+                    <path
+                      className="first-install-inspect-eye-mask"
+                      d="M756 552 C776 552 795 566 805 584 C814 600 814 622 808 641 C801 662 789 678 773 686 C756 692 738 688 724 678 C709 667 701 648 700 629 C699 609 705 589 716 574 C726 560 741 552 756 552 Z"
+                    />
+                    <g className="first-install-inspect-eye-copy first-install-inspect-eye-copy--left" clipPath="url(#first-install-inspect-left-eye-clip)">
+                      <use href="#first-install-inspect-eye-source" />
+                    </g>
+                    <g className="first-install-inspect-eye-copy first-install-inspect-eye-copy--right" clipPath="url(#first-install-inspect-right-eye-clip)">
+                      <use href="#first-install-inspect-eye-source" />
+                    </g>
+                  </svg>
+                )}
+                {!isWelcome && !prefersReducedMotion && isInspectImageLoaded && (
+                  <div className="first-install-inspect-focus" aria-hidden="true" />
                 )}
                 <div className="first-install-exclamation-layer" aria-hidden="true">
                   {isWelcome && (

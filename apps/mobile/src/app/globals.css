@@ -1283,8 +1283,9 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 
 .wink-mascot--first-install-game {
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
+  animation: firstInstallMascotFloat 3.4s ease-in-out infinite;
 }
 
 .wink-mascot--first-install-game .wink-mascot__eye-fill,
@@ -1292,6 +1293,12 @@ html[data-theme="dark"] .theme-loader-surface {
   transform-box: fill-box;
   transform-origin: center;
   animation: firstInstallWelcomeEyeBlink 5.2s ease-in-out infinite;
+}
+
+.wink-mascot--first-install-game .wink-mascot__wink-mask,
+.wink-mascot--first-install-game .wink-mascot__wink-line {
+  animation: none;
+  opacity: 0;
 }
 
 .wink-mascot--search .wink-mascot__eye-fill,
@@ -1319,22 +1326,29 @@ html[data-theme="dark"] .theme-loader-surface {
 
 @keyframes firstInstallWelcomeEyeBlink {
   0%,
-  4%,
-  84%,
+  2.8%,
   100% {
     transform: scaleY(1);
   }
 
-  1.5%,
-  2.7%,
-  88.5%,
-  90% {
+  0.6%,
+  1.5% {
     transform: scaleY(0);
   }
 
-  3.8%,
-  92% {
+  2.1% {
     transform: scaleY(1);
+  }
+}
+
+@keyframes firstInstallMascotFloat {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-3px);
   }
 }
 
@@ -1450,7 +1464,8 @@ html[data-theme="dark"] .theme-loader-surface {
 .mascot-image-animation-pending .onboarding-welcome-eye-copy,
 .mascot-image-animation-pending .onboarding-welcome-question-pulse,
 .mascot-image-animation-pending .onboarding-welcome-question-glow,
-.mascot-image-animation-pending .first-install-welcome-eye-copy {
+.mascot-image-animation-pending .first-install-welcome-eye-copy,
+.mascot-image-animation-pending .first-install-inspect-eye-copy {
   animation-play-state: paused;
 }
 
@@ -1483,6 +1498,96 @@ html[data-theme="dark"] .theme-loader-surface {
 
 .first-install-welcome-eye-copy--right {
   transform-origin: 58.05% 48.33%;
+}
+
+.first-install-inspect-eye-mask {
+  fill: #0c0c0c;
+  stroke: #0c0c0c;
+  stroke-width: 4px;
+}
+
+.first-install-inspect-eye-copy {
+  transform-box: view-box;
+  animation-duration: 5.2s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.first-install-inspect-eye-copy--left {
+  transform-origin: 49.92% 51.67%;
+  animation-name: firstInstallInspectLeftEyeBlink;
+}
+
+.first-install-inspect-eye-copy--right {
+  transform-origin: 60.29% 49.44%;
+  animation-name: firstInstallInspectRightEyeBlink;
+}
+
+.first-install-inspect-focus {
+  position: absolute;
+  top: 43.25%;
+  left: 68.1%;
+  width: 17.8%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 2%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: firstInstallInspectFocus 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes firstInstallInspectLeftEyeBlink {
+  0%,
+  2.8%,
+  100% {
+    transform: rotate(8deg) scaleY(1) rotate(-8deg);
+  }
+
+  0.6%,
+  1.5% {
+    transform: rotate(8deg) scaleY(0) rotate(-8deg);
+  }
+
+  2.1% {
+    transform: rotate(8deg) scaleY(1) rotate(-8deg);
+  }
+}
+
+@keyframes firstInstallInspectRightEyeBlink {
+  0%,
+  2.8%,
+  100% {
+    transform: rotate(10deg) scaleY(1) rotate(-10deg);
+  }
+
+  0.6%,
+  1.5% {
+    transform: rotate(10deg) scaleY(0) rotate(-10deg);
+  }
+
+  2.1% {
+    transform: rotate(10deg) scaleY(1) rotate(-10deg);
+  }
+}
+
+@keyframes firstInstallInspectFocus {
+  0%,
+  18% {
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+
+  58%,
+  76% {
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+
+  100% {
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
 }
 
 .onboarding-welcome-question-pulse {
@@ -1684,6 +1789,12 @@ html[data-theme="dark"] .theme-loader-surface {
   .wink-mascot--account-prompt .wink-mascot__pupil,
   .wink-mascot--first-install-game .wink-mascot__eye-fill,
   .wink-mascot--first-install-game .wink-mascot__pupil {
+    animation: none;
+  }
+
+  .wink-mascot--first-install-game,
+  .first-install-inspect-eye-copy,
+  .first-install-inspect-focus {
     animation: none;
   }
 
