@@ -485,11 +485,11 @@ export default function AppHeader({
                           type="button"
                           onClick={openNewDealsNotice}
                           aria-label={`View ${digest.total} new ${digest.total === 1 ? "special" : "specials"}${catalogueUpdatedDate ? `, updated ${catalogueUpdatedDate}` : ""}`}
-                          className="flex min-w-0 flex-1 items-center rounded-xl px-2.5 py-1.5 text-left text-stone-700 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
+                          className="flex min-w-0 flex-1 items-center rounded-xl px-2.5 py-1.5 text-left text-stone-900 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
                         >
-                          <span className="truncate dd-type-meta">
+                          <span className="truncate text-sm font-medium leading-5">
                             <span className="font-bold tabular-nums">{digest.total}</span> new {digest.total === 1 ? "special" : "specials"}
-                            {catalogueUpdatedDate && <span className="text-stone-500"> · {catalogueUpdatedDate}</span>}
+                            {catalogueUpdatedDate && <span className="font-normal text-stone-600"> · {catalogueUpdatedDate}</span>}
                           </span>
                         </button>
                         <button
@@ -511,7 +511,7 @@ export default function AppHeader({
                         transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.32, ease: "easeOut" }}
                         role="status"
                         aria-live="polite"
-                        className="min-w-0 truncate px-2 dd-type-meta font-semibold text-stone-500"
+                        className="flex min-w-0 items-center rounded-2xl border border-stone-200 bg-white px-3 py-2 text-sm font-semibold leading-5 text-stone-900 shadow-xs"
                       >
                         Kia ora{greetingName ? `, ${greetingName}` : ""}
                       </motion.div>
