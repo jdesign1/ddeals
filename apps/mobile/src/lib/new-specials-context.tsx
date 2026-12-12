@@ -41,6 +41,7 @@ import {
   createNewSpecialsPending,
   createNewSpecialsSnapshot,
   createNewSpecialsPreviewSummary,
+  getNewSpecialsSummaryFingerprint,
   getNewSpecialsStorageScope,
   isNewSpecialsPendingActive,
   NEW_SPECIALS_PENDING_TTL_MS,
