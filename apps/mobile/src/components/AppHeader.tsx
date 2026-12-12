@@ -84,7 +84,7 @@ export default function AppHeader({
   const { override } = useHeaderOverride();
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
-  const { loadingProducts, catalogueLiveLoaded, cataloguePublicationKey, cataloguePublicationComplete } = useSearchCatalogue();
+  const { cataloguePublicationKey } = useSearchCatalogue();
   const {
     digest,
     digestBatchId,
@@ -119,6 +119,7 @@ export default function AppHeader({
   const [newSpecialsModalPreview, setNewSpecialsModalPreview] = useState(false);
   const [dismissedNotice, setDismissedNotice] = useState<{ scope: string | null; batchId: string | null; ready: boolean }>({ scope: null, batchId: null, ready: false });
   const [showWelcomeGreeting, setShowWelcomeGreeting] = useState(false);
+  const [homeNoticeDelayElapsedVisitId, setHomeNoticeDelayElapsedVisitId] = useState<number | null>(null);
   const [homeVisitId, setHomeVisitId] = useState(0);
   const homeVisitNoticeInitializedRef = useRef(false);
   const lastHomeNoticePathRef = useRef(pathname);
@@ -131,26 +132,37 @@ export default function AppHeader({
     : profile?.full_name?.trim() || getAccountMetadataName(user);
   const greetingName = greetingSourceName?.split(/\s+/)[0] ?? null;
   const catalogueUpdatedDate = formatCataloguePublicationDate(cataloguePublicationKey);
-  const homeNoticeDataReady = Boolean(
+  const homeNoticeBaseReady = Boolean(
     pathname === "/"
-    && !isSearchActive
-    && !isHomeSearchDocked
     && isLaunchSplashFinished
     && launchDecisionReady
     && noticeScope
     && dismissedNotice.ready
     && dismissedNotice.scope === noticeScope
-    && !noticeSuppressedUntilHomeExit,
+    && !noticeSuppressedUntilHomeExit
+    && !isHiddenOnCheckDeals
+    && !refreshStatus
+    && !override,
   );
-  const homeWelcomeDataReady = Boolean(
-    homeNoticeDataReady
-    && !loadingProducts
-    && catalogueLiveLoaded
-    && cataloguePublicationComplete
-    && cataloguePublicationKey,
+  const homeNoticeVisible = Boolean(
+    homeNoticeBaseReady
+    && homeNoticeDelayElapsedVisitId === homeVisitId
+    && !isSearchActive
+    && !isHomeSearchDocked,
   );
+
+  useEffect(() => {
+    if (!homeNoticeBaseReady) {
+      setHomeNoticeDelayElapsedVisitId(null);
+      return;
+    }
+    setHomeNoticeDelayElapsedVisitId(null);
+    const timer = window.setTimeout(() => setHomeNoticeDelayElapsedVisitId(homeVisitId), 500);
+    return () => window.clearTimeout(timer);
+  }, [homeNoticeBaseReady, homeVisitId]);
+
   const showNewDealsNotice = Boolean(
-    homeNoticeDataReady
+    homeNoticeVisible
     && digest?.total
     && digestBatchId
     && dismissedNotice.batchId !== digestBatchId,
@@ -183,14 +195,13 @@ export default function AppHeader({
   useEffect(() => {
     if (digest?.total) {
       setShowWelcomeGreeting(false);
-      if (homeNoticeDataReady) homeVisitNoticeInitializedRef.current = true;
+      if (homeNoticeVisible) homeVisitNoticeInitializedRef.current = true;
       return;
     }
-    if (!homeWelcomeDataReady || homeVisitNoticeInitializedRef.current) return;
-    if (profileLoading) return;
+    if (!homeNoticeVisible || homeVisitNoticeInitializedRef.current) return;
     homeVisitNoticeInitializedRef.current = true;
     setShowWelcomeGreeting(true);
-  }, [digest?.total, homeWelcomeDataReady, homeNoticeDataReady, profileLoading]);
+  }, [digest?.total, homeNoticeVisible]);
 
   useEffect(() => {
     if (!showWelcomeGreeting) return;
@@ -211,19 +222,16 @@ export default function AppHeader({
         || isSearchActive
         || isHomeSearchDocked
         || (pathname === "/" && isHiddenOnCheckDeals)
-        || digest?.total
-        || !homeWelcomeDataReady
-        || profileLoading
       ) return;
-      homeVisitNoticeInitializedRef.current = true;
       setHomeVisitId((current) => current + 1);
-      setShowWelcomeGreeting(true);
+      homeVisitNoticeInitializedRef.current = false;
+      setShowWelcomeGreeting(false);
     };
 
     if (document.visibilityState === "hidden") wasHomeAppBackgroundedRef.current = true;
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [digest?.total, homeWelcomeDataReady, isHiddenOnCheckDeals, isHomeSearchDocked, isSearchActive, pathname, profileLoading]);
+  }, [isHiddenOnCheckDeals, isHomeSearchDocked, isSearchActive, pathname]);
 
   useEffect(() => {
     const syncSplashState = (isComplete = false) => setIsLaunchSplashFinished(isComplete || !document.querySelector(".launch-splash"));
@@ -371,11 +379,13 @@ export default function AppHeader({
 
   const isHomeRoute = pathname === "/";
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
-  const homeNoticeAnimationKey = showNewDealsNotice && digestBatchId && noticeScope
-    ? `new-deals:${noticeScope}:${digestBatchId}`
-    : showWelcomeGreeting
-      ? `welcome:${homeVisitId}`
-      : null;
+  const homeNoticeAnimationKey = homeNoticeVisible
+    ? showNewDealsNotice && digestBatchId && noticeScope
+      ? `new-deals:${noticeScope}:${digestBatchId}`
+      : showWelcomeGreeting
+        ? `welcome:${homeVisitId}`
+        : null
+    : null;
   const shouldAnimateHomeNotice = Boolean(homeNoticeAnimationKey && !animatedNoticeKeysRef.current.has(homeNoticeAnimationKey));
 
   useEffect(() => {
@@ -460,24 +470,27 @@ export default function AppHeader({
               {!isHomeRoute && searchControl}
               {isHomeRoute && !isDockedHomeHeader && !isSearchActive && !isHeaderHidden && (
                 <div className="flex min-w-0 flex-1 items-center justify-center px-1">
-                  <AnimatePresence initial={false} mode="wait">
+                  <AnimatePresence mode="wait">
                     {showNewDealsNotice && digest && digestBatchId && (
                       <motion.div
                         key={`new-deals:${noticeScope}:${digestBatchId}`}
-                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -5 } : false}
+                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -8 } : false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -3 }}
-                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.32, ease: "easeOut" }}
                         aria-live="polite"
-                        className="flex min-w-0 items-center"
+                        className="flex min-w-0 items-center rounded-2xl border border-stone-200 bg-white px-1 py-0.5 shadow-xs"
                       >
                         <button
                           type="button"
                           onClick={openNewDealsNotice}
-                          aria-label={`View ${digest.total} new deals${catalogueUpdatedDate ? `, updated ${catalogueUpdatedDate}` : ""}`}
-                          className="flex min-w-0 items-center justify-center rounded-full px-2 py-2 text-stone-700 transition-colors hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
+                          aria-label={`View ${digest.total} new ${digest.total === 1 ? "special" : "specials"}${catalogueUpdatedDate ? `, updated ${catalogueUpdatedDate}` : ""}`}
+                          className="flex min-w-0 flex-1 items-center rounded-xl px-2.5 py-1.5 text-left text-stone-700 transition-colors hover:bg-stone-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
                         >
-                          <span className="truncate dd-type-meta font-semibold">{digest.total} new{catalogueUpdatedDate ? ` · ${catalogueUpdatedDate}` : ""}</span>
+                          <span className="truncate dd-type-meta">
+                            <span className="font-bold tabular-nums">{digest.total}</span> new {digest.total === 1 ? "special" : "specials"}
+                            {catalogueUpdatedDate && <span className="text-stone-500"> · {catalogueUpdatedDate}</span>}
+                          </span>
                         </button>
                         <button
                           type="button"
@@ -492,10 +505,10 @@ export default function AppHeader({
                     {!showNewDealsNotice && showWelcomeGreeting && (
                       <motion.div
                         key={`welcome:${homeVisitId}`}
-                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -5 } : false}
+                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -8 } : false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -3 }}
-                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.32, ease: "easeOut" }}
                         role="status"
                         aria-live="polite"
                         className="min-w-0 truncate px-2 dd-type-meta font-semibold text-stone-500"
