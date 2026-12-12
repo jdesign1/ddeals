@@ -200,7 +200,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   };
 
   return (
-    <div className="relative isolate flex min-h-full flex-1 flex-col px-5 pb-6 pt-16" aria-busy={isSubmitting}>
+    <div className="relative isolate flex min-h-full flex-1 flex-col px-5 pt-16" aria-busy={isSubmitting}>
       {answered && !showPriceHistory && selectedSide === showdownCase.correctSide && <DealDetectiveConfetti key={selectedDealKey} />}
       <AnimatePresence mode="wait" initial={false}>
         {showPriceHistory ? (
@@ -330,7 +330,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
         )}
       </AnimatePresence>
 
-      <div className="mt-auto pt-6">
+      <div className="sticky bottom-0 z-30 -mx-5 mt-auto bg-[var(--color-paper)] px-5 pb-safe-sm pt-3">
         <button type="button" disabled={!answered || isSubmitting} onClick={onDone} className="dd-btn dd-btn-primary min-h-12 w-full cursor-pointer disabled:cursor-default disabled:opacity-50">
           {answered ? "Done" : "Choose a supermarket"}
         </button>

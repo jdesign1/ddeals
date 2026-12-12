@@ -13,6 +13,7 @@ import { useHeaderOverride } from "@/lib/header-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
 import { getNewSpecialsStorageScope } from "@/lib/new-specials";
+import { useNotificationsData } from "@/lib/notifications-context";
 import {
   HOME_BELT_ORDER_OPEN_EVENT,
   publishHomeSearchDocked,
@@ -85,6 +86,7 @@ export default function AppHeader({
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
   const { cataloguePublicationKey } = useSearchCatalogue();
+  const { hasUnreadWatchlistUpdates, notificationsReady } = useNotificationsData();
   const {
     digest,
     digestBatchId,
@@ -118,10 +120,10 @@ export default function AppHeader({
   const [newSpecialsModalDailyGames, setNewSpecialsModalDailyGames] = useState(false);
   const [newSpecialsModalPreview, setNewSpecialsModalPreview] = useState(false);
   const [dismissedNotice, setDismissedNotice] = useState<{ scope: string | null; batchId: string | null; ready: boolean }>({ scope: null, batchId: null, ready: false });
-  const [showWelcomeGreeting, setShowWelcomeGreeting] = useState(false);
+  const [welcomeGreetingDismissedVisitId, setWelcomeGreetingDismissedVisitId] = useState<number | null>(null);
+  const [homeGreetingDelayElapsedVisitId, setHomeGreetingDelayElapsedVisitId] = useState<number | null>(null);
   const [homeNoticeDelayElapsedVisitId, setHomeNoticeDelayElapsedVisitId] = useState<number | null>(null);
   const [homeVisitId, setHomeVisitId] = useState(0);
-  const homeVisitNoticeInitializedRef = useRef(false);
   const lastHomeNoticePathRef = useRef(pathname);
   const wasHomeAppBackgroundedRef = useRef(false);
   const animatedNoticeKeysRef = useRef(new Set<string>());
@@ -150,6 +152,20 @@ export default function AppHeader({
     && !isSearchActive
     && !isHomeSearchDocked,
   );
+  const homeGreetingBaseReady = Boolean(
+    pathname === "/"
+    && isLaunchSplashFinished
+    && !isHiddenOnCheckDeals
+    && !refreshStatus
+    && !override,
+  );
+  const showWelcomeGreeting = Boolean(
+    homeGreetingBaseReady
+    && homeGreetingDelayElapsedVisitId === homeVisitId
+    && !isSearchActive
+    && !isHomeSearchDocked
+    && welcomeGreetingDismissedVisitId !== homeVisitId,
+  );
 
   useEffect(() => {
     if (!homeNoticeBaseReady) {
@@ -161,8 +177,25 @@ export default function AppHeader({
     return () => window.clearTimeout(timer);
   }, [homeNoticeBaseReady, homeVisitId]);
 
+  useEffect(() => {
+    if (!homeGreetingBaseReady) {
+      setHomeGreetingDelayElapsedVisitId(null);
+      return;
+    }
+    setHomeGreetingDelayElapsedVisitId(null);
+    const timer = window.setTimeout(() => setHomeGreetingDelayElapsedVisitId(homeVisitId), 500);
+    return () => window.clearTimeout(timer);
+  }, [homeGreetingBaseReady, homeVisitId]);
+
+  useEffect(() => {
+    if (!showWelcomeGreeting) return;
+    const timer = window.setTimeout(() => setWelcomeGreetingDismissedVisitId(homeVisitId), 2_800);
+    return () => window.clearTimeout(timer);
+  }, [homeVisitId, showWelcomeGreeting]);
+
   const showNewDealsNotice = Boolean(
     homeNoticeVisible
+    && !showWelcomeGreeting
     && digest?.total
     && digestBatchId
     && dismissedNotice.batchId !== digestBatchId,
@@ -182,32 +215,10 @@ export default function AppHeader({
     const wasHome = lastHomeNoticePathRef.current === "/";
     const isHome = pathname === "/";
     lastHomeNoticePathRef.current = pathname;
-    if (wasHome && !isHome) {
-      homeVisitNoticeInitializedRef.current = false;
-      setShowWelcomeGreeting(false);
-    } else if (!wasHome && isHome) {
+    if (!wasHome && isHome) {
       setHomeVisitId((current) => current + 1);
-      homeVisitNoticeInitializedRef.current = false;
-      setShowWelcomeGreeting(false);
     }
   }, [pathname]);
-
-  useEffect(() => {
-    if (digest?.total) {
-      setShowWelcomeGreeting(false);
-      if (homeNoticeVisible) homeVisitNoticeInitializedRef.current = true;
-      return;
-    }
-    if (!homeNoticeVisible || homeVisitNoticeInitializedRef.current) return;
-    homeVisitNoticeInitializedRef.current = true;
-    setShowWelcomeGreeting(true);
-  }, [digest?.total, homeNoticeVisible]);
-
-  useEffect(() => {
-    if (!showWelcomeGreeting) return;
-    const timer = window.setTimeout(() => setShowWelcomeGreeting(false), 2_800);
-    return () => window.clearTimeout(timer);
-  }, [homeVisitId, showWelcomeGreeting]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -224,8 +235,6 @@ export default function AppHeader({
         || (pathname === "/" && isHiddenOnCheckDeals)
       ) return;
       setHomeVisitId((current) => current + 1);
-      homeVisitNoticeInitializedRef.current = false;
-      setShowWelcomeGreeting(false);
     };
 
     if (document.visibilityState === "hidden") wasHomeAppBackgroundedRef.current = true;
@@ -348,6 +357,12 @@ export default function AppHeader({
   const profileDisplayName = user ? getAccountDisplayName(user, { full_name: profile?.full_name }) : "";
   const avatarInitial = profileDisplayName.charAt(0).toUpperCase();
   const profileAvatarLoading = Boolean(user && profileLoading && !profile);
+  const profileHasAlerts = Boolean(
+    !authLoading
+    && user
+    && !isAnonymousSession
+    && (canOpenDailyGames || (notificationsReady && hasUnreadWatchlistUpdates)),
+  );
   const handleNewSpecialsClose = useCallback(() => {
     setIsNewSpecialsModalOpen(false);
     setNewSpecialsModalGameOnly(false);
@@ -379,13 +394,11 @@ export default function AppHeader({
 
   const isHomeRoute = pathname === "/";
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
-  const homeNoticeAnimationKey = homeNoticeVisible
-    ? showNewDealsNotice && digestBatchId && noticeScope
+  const homeNoticeAnimationKey = showWelcomeGreeting
+    ? `welcome:${homeVisitId}`
+    : showNewDealsNotice && digestBatchId && noticeScope
       ? `new-deals:${noticeScope}:${digestBatchId}`
-      : showWelcomeGreeting
-        ? `welcome:${homeVisitId}`
-        : null
-    : null;
+      : null;
   const shouldAnimateHomeNotice = Boolean(homeNoticeAnimationKey && !animatedNoticeKeysRef.current.has(homeNoticeAnimationKey));
 
   useEffect(() => {
@@ -418,7 +431,7 @@ export default function AppHeader({
     </motion.label>
   );
   const profileButton = (
-    <button type="button" id="global-header-menu-btn" aria-label={user && !isAnonymousSession ? "Open profile menu" : "Open menu"} aria-controls="global-navigation-drawer" aria-expanded={isDrawerOpen} onClick={toggleDrawer} className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${user && !isLoggedOut ? "border-fair-600 bg-fair-600 text-white hover:bg-fair-700" : isLoggedOut ? "border-ink-900 bg-ink-900 text-white hover:bg-ink-900" : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"}`}>
+    <button type="button" id="global-header-menu-btn" aria-label={user && !isAnonymousSession ? `Open profile menu${profileHasAlerts ? ", new alerts available" : ""}` : "Open menu"} aria-controls="global-navigation-drawer" aria-expanded={isDrawerOpen} onClick={toggleDrawer} className={`relative flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200 ${user && !isLoggedOut ? "border-fair-600 bg-fair-600 text-white hover:bg-fair-700" : isLoggedOut ? "border-ink-900 bg-ink-900 text-white hover:bg-ink-900" : "border-stone-300 bg-white text-stone-800 hover:bg-stone-50"}`}>
       {user && !isLoggedOut ? (
         profileAvatarLoading
           ? <span className="h-4 w-4 animate-pulse rounded-full bg-white/60" aria-hidden="true" />
@@ -428,6 +441,9 @@ export default function AppHeader({
       )}
       {isLoggedOut && (
         <span className="dd-new-indicator-dot absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-alert-600" aria-hidden="true" />
+      )}
+      {profileHasAlerts && (
+        <span className="dd-new-indicator-dot absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-alert-600" aria-hidden="true" />
       )}
     </button>
   );

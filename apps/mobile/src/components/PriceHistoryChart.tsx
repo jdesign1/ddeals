@@ -275,7 +275,7 @@ function PriceHistoryChart({
             className={`h-full w-full text-left ${compact ? "rounded-none border-0 bg-transparent px-1 pb-1 pt-0" : "rounded-xl border border-stone-100 bg-stone-50 p-2 pb-1"}`}
             style={{ backfaceVisibility: "hidden", pointerEvents: showHistoryList ? "none" : "auto" }}
           >
-        {!compact && (
+        {!compact && !showdownLayout && (
           <div className="-mb-1 flex min-h-5 items-center justify-center gap-2 pb-0">
             {showingAllStores ? (
               <span className="dd-type-control text-stone-700">All supermarkets</span>
@@ -497,12 +497,14 @@ function PriceHistoryChart({
           </button>
         </motion.div>
       </div>
-      <p className="text-center text-sm leading-5 text-stone-600">
-        <span className="inline-flex items-center justify-center gap-1.5">
-          <Pointer className="h-4 w-4" aria-hidden="true" />
-          <span>{showHistoryList ? "Tap to return to the graph." : "Tap the graph"}</span>
-        </span>
-      </p>
+      {!showdownLayout && (
+        <p className="text-center text-sm leading-5 text-stone-600">
+          <span className="inline-flex items-center justify-center gap-1.5">
+            <Pointer className="h-4 w-4" aria-hidden="true" />
+            <span>{showHistoryList ? "Tap to return to the graph." : "Tap the graph"}</span>
+          </span>
+        </p>
+      )}
     </div>
   );
 }

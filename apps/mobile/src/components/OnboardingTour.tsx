@@ -88,7 +88,6 @@ export default function OnboardingTour({ onClose, initialStepIndex = 0 }: Onboar
   const [targetStepIndex, setTargetStepIndex] = useState<number | null>(null);
   const [isClosing, setIsClosing] = useState(false);
   const [isWelcomeMascotLoaded, setIsWelcomeMascotLoaded] = useState(false);
-  const [isWelcomeEyeSourceLoaded, setIsWelcomeEyeSourceLoaded] = useState(false);
   const didAutoScrollRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
   const stepTransitionTimerRef = useRef<number | null>(null);
@@ -417,10 +416,11 @@ export default function OnboardingTour({ onClose, initialStepIndex = 0 }: Onboar
                     onLoad={() => setIsWelcomeMascotLoaded(true)}
                     className="h-auto w-full object-contain"
                   />
+                  {/* The SVG eye copies reuse this image; gate on Next Image's reliable load event instead of the embedded SVG image event. */}
                   {!prefersReducedMotion && (
                     <>
                       <svg
-                        className={`pointer-events-none absolute inset-0 h-full w-full ${isWelcomeMascotLoaded && isWelcomeEyeSourceLoaded ? "" : "invisible mascot-image-animation-pending"}`}
+                        className={`pointer-events-none absolute inset-0 h-full w-full ${isWelcomeMascotLoaded ? "" : "invisible mascot-image-animation-pending"}`}
                         viewBox="0 0 840 840"
                         aria-hidden="true"
                       >
@@ -430,7 +430,6 @@ export default function OnboardingTour({ onClose, initialStepIndex = 0 }: Onboar
                             href="/onboarding-mascot-supermarket.webp"
                             width="840"
                             height="840"
-                            onLoad={() => setIsWelcomeEyeSourceLoaded(true)}
                           />
                           <filter
                             id="onboarding-welcome-question-glow"

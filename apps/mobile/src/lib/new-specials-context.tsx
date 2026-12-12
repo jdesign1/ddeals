@@ -820,12 +820,13 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       // Timing is diagnostic only; game availability must not depend on it.
     }
   }, [canOpenDailyGames]);
-  const hasLocallyUnplayedDailyGame = !completedDailyGameTypes.has("deal-detective")
-    || !completedDailyGameTypes.has("supermarket-showdown");
+  const allDailyGamesCompleted = completedDailyGameTypes.has("deal-detective")
+    && completedDailyGameTypes.has("supermarket-showdown");
   const dailyGamesPreparing = Boolean(
-    !canOpenDailyGames
+    !allDailyGamesCompleted
+    && !canOpenDailyGames
     && (
-      (hasLocallyUnplayedDailyGame && (loadingProducts || !storageReady || !localDailyGameStateReady))
+      (loadingProducts || !storageReady || !localDailyGameStateReady)
       || (dailyCasePoolLoading && !candidateCase && !completedDailyGameTypes.has("deal-detective"))
       || (candidateCase
         && !completedDailyGameTypes.has("deal-detective")
