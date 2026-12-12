@@ -799,10 +799,7 @@ export default function HomePage() {
     digest,
     canOpenDailyGames,
     dailyGamesPreparing,
-    popupEligible,
-    popupShownThisSession,
-    popupSuppressedUntilHomeExit,
-    openRequested: newSpecialsOpenRequested,
+    noticeSuppressedUntilHomeExit,
     previewOpenRequested,
     launchDecisionReady,
     didYouKnowLaunchSeed,
@@ -1197,11 +1194,8 @@ export default function HomePage() {
     && notificationsReady
     && !isAuthSheetOpen
     && !isCategoryInterestsSheetOpen
-    && !popupEligible
-    && !newSpecialsOpenRequested
     && !previewOpenRequested
-    && !popupSuppressedUntilHomeExit
-    && !popupShownThisSession
+    && !noticeSuppressedUntilHomeExit
     && (homeVisitSummary.watchlistUpdateCount > 0 || homeVisitSummary.categories.length > 0),
   );
   const allWorstDodgyDeals = snapshotDealGroups.dodgy;

@@ -6,7 +6,7 @@ import { getAccountsSupabaseClient } from "./accounts-supabase-client";
 import { authRedirectUrl } from "./accounts-config";
 import { isNativeAppleSignInAvailable, linkWithNativeApple, signInWithNativeApple } from "./native-apple-auth";
 import { isNativeGoogleSignInAvailable, signInWithNativeGoogle } from "./native-google-auth";
-import { suppressNewSpecialsPopupUntilHomeExit } from "./new-specials";
+import { suppressNewSpecialsNoticeUntilHomeExit } from "./new-specials";
 import { containsPublicProfileContactDetails, normalizePublicProfileDraft, PUBLIC_PROFILE_FIELD_LIMITS, PUBLIC_PROFILE_QUOTE_CONTACT_ERROR } from "./public-profile-fields";
 import { normalizeCategoryInterests } from "./category-interests";
 
@@ -294,9 +294,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     if (!client) return;
-    // Prevent the automatic new-deals popup from interrupting the logout
+    // Prevent the Home new-deals notice from appearing during the logout
     // transition, including while push-device cleanup is in flight.
-    suppressNewSpecialsPopupUntilHomeExit();
+    suppressNewSpecialsNoticeUntilHomeExit();
     // Push tokens are unique to this installed app. Remove this account's
     // server registration before clearing its auth session, so a signed-out
     // device does not keep receiving list updates for the previous user.

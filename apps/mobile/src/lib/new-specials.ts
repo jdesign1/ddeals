@@ -6,7 +6,7 @@ const SNAPSHOT_STORAGE_PREFIX = "dd-semantic-specials-snapshot-v2:";
 export const NEW_SPECIALS_PENDING_TTL_MS = 48 * 60 * 60 * 1000;
 export const NEW_SPECIALS_PENDING_VERSION = 3;
 export const NEW_SPECIALS_POPUP_STATE_VERSION = 1;
-export const NEW_SPECIALS_POPUP_SUPPRESS_EVENT = "dd:suppress-new-specials-popup-until-home-exit";
+export const NEW_SPECIALS_NOTICE_SUPPRESS_EVENT = "dd:suppress-new-specials-notice-until-home-exit";
 const PENDING_STORAGE_PREFIX = "dd-semantic-specials-pending-v3:";
 const POPUP_STATE_STORAGE_PREFIX = "dd-semantic-specials-popup-state-v1:";
 const PRICE_CHANGE_EPSILON = 0.005;
@@ -48,17 +48,13 @@ export type NewSpecialsPending = {
   detectedAt: number;
   /** Unread batches are eventually retired so stale badges do not linger. */
   expiresAt: number;
-  /** Popup presentation is separate from whether the batch was reviewed. */
+  /** Legacy v3 flag retained so existing local batches still deserialize. */
   popupPresented: boolean;
   summary: NewSpecialsSummary;
   snapshot: NewSpecialsSnapshot;
 };
 
-/**
- * Popup presentation is deliberately separate from the unread batch. A batch
- * can remain useful for 48 hours, while the modal should interrupt a user at
- * most once for each meaningful published batch.
- */
+/** Legacy localStorage shape retained for compatibility with older builds. */
 export type NewSpecialsPopupState = {
   version: number;
   lastShownAt: number | null;
@@ -67,22 +63,22 @@ export type NewSpecialsPopupState = {
 };
 
 /**
- * Build a non-persisted summary for the profile-menu UI preview. The empty
+ * Build a non-persisted summary for a manual new-specials preview. The empty
  * baseline makes every currently active special visible without changing the
- * user's unread batch, snapshot, or popup presentation state.
+ * user's unread batch or snapshot.
  */
 export function createNewSpecialsPreviewSummary(products: ProductCard[]): NewSpecialsSummary {
   return summarizeNewSpecials(products, { version: SNAPSHOT_VERSION, deals: {} });
 }
 
 /**
- * Suppress the automatic popup during the route transition caused by logout.
+ * Suppress the Home notice during the route transition caused by logout.
  * This is intentionally an in-memory event rather than persisted state so a
  * later app launch can still surface the unread batch.
  */
-export function suppressNewSpecialsPopupUntilHomeExit(): void {
+export function suppressNewSpecialsNoticeUntilHomeExit(): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(NEW_SPECIALS_POPUP_SUPPRESS_EVENT));
+    window.dispatchEvent(new Event(NEW_SPECIALS_NOTICE_SUPPRESS_EVENT));
   }
 }
 
@@ -127,7 +123,7 @@ export function reconcileExpiredNewSpecialsPending(
     : { baseline: currentSnapshot, pending: null };
 }
 
-/** Legacy v3 compatibility helper; new popup eligibility uses separate presentation state. */
+/** Legacy v3 compatibility helper retained for batches written by older builds. */
 export function isNewSpecialsPopupPresented(
   pending: Pick<NewSpecialsPending, "batchId" | "popupPresented"> | null,
   sessionPresentedBatchId: string | null,
@@ -196,9 +192,8 @@ export function writeNewSpecialsPopupState(state: NewSpecialsPopupState, scope =
 }
 
 /**
- * A popup is eligible only for unread data that was not in the last popup.
- * A new published batch can appear immediately; the fingerprint prevents the
- * same batch from interrupting the user again.
+ * Legacy popup eligibility helper. The Home header notice no longer uses
+ * popup presentation state; keep this for callers that read old persisted data.
  */
 export function canShowNewSpecialsPopup(
   summary: NewSpecialsSummary,

@@ -41,25 +41,18 @@ import {
   createNewSpecialsPending,
   createNewSpecialsSnapshot,
   createNewSpecialsPreviewSummary,
-  canShowNewSpecialsPopup,
   getNewSpecialsStorageScope,
-  getNewSpecialsSummaryFingerprint,
   isNewSpecialsPendingActive,
   NEW_SPECIALS_PENDING_TTL_MS,
-  NEW_SPECIALS_POPUP_STATE_VERSION,
-  NEW_SPECIALS_POPUP_SUPPRESS_EVENT,
-  createNewSpecialsPopupState,
+  NEW_SPECIALS_NOTICE_SUPPRESS_EVENT,
   readNewSpecialsPending,
-  readNewSpecialsPopupState,
   readNewSpecialsSnapshot,
   reconcileExpiredNewSpecialsPending,
   removeReviewedNewSpecials,
   summarizeNewSpecials,
   writeNewSpecialsPending,
-  writeNewSpecialsPopupState,
   writeNewSpecialsSnapshot,
   type NewSpecialsPending,
-  type NewSpecialsPopupState,
   type NewSpecialsSnapshot,
   type NewSpecialsSummary,
 } from "./new-specials";
@@ -67,6 +60,7 @@ import type { DealFilter } from "./deal-filters";
 
 interface NewSpecialsContextValue {
   digest: NewSpecialsSummary | null;
+  digestBatchId: string | null;
   detectiveCase: DealDetectiveQuizCase | null;
   availableDetectiveCase: DealDetectiveQuizCase | null;
   hasUnplayedDetectiveCase: boolean;
@@ -76,26 +70,20 @@ interface NewSpecialsContextValue {
   canOpenDailyGames: boolean;
   dailyGamesPreparing: boolean;
   hasPendingDigest: boolean;
-  popupEligible: boolean;
-  popupShownThisSession: boolean;
   didYouKnowLaunchSeed: number | null;
-  /** Startup can leave the launch cover once catalogue and local popup state are reconciled. */
+  /** Startup can leave the launch cover once catalogue and local deal state are reconciled. */
   launchDecisionReady: boolean;
-  popupSuppressedUntilHomeExit: boolean;
-  openRequested: boolean;
+  noticeSuppressedUntilHomeExit: boolean;
   previewSummary: NewSpecialsSummary;
   previewOpenRequested: boolean;
   detectiveCaseOpenRequested: boolean;
   dailyGamesOpenRequested: boolean;
-  requestOpen: () => void;
   requestPreviewOpen: () => void;
   requestDetectiveCaseOpen: () => void;
   requestDailyGamesOpen: () => void;
-  consumeOpenRequest: () => void;
   consumePreviewOpenRequest: () => void;
   consumeDetectiveCaseOpenRequest: () => void;
   consumeDailyGamesOpenRequest: () => void;
-  markPopupShown: () => void;
   markDetectiveCasePlayed: (quizCase?: DealDetectiveQuizCase) => void;
   markSupermarketShowdownPlayed: (showdownCase: SupermarketShowdownCase) => void;
   markReviewed: (dealKeys?: string[], filter?: DealFilter) => void;
@@ -104,6 +92,7 @@ interface NewSpecialsContextValue {
 export type NewSpecialsDataContextValue = Pick<
   NewSpecialsContextValue,
   | "digest"
+  | "digestBatchId"
   | "detectiveCase"
   | "availableDetectiveCase"
   | "hasUnplayedDetectiveCase"
@@ -113,12 +102,9 @@ export type NewSpecialsDataContextValue = Pick<
   | "canOpenDailyGames"
   | "dailyGamesPreparing"
   | "hasPendingDigest"
-  | "popupEligible"
-  | "popupShownThisSession"
   | "didYouKnowLaunchSeed"
   | "launchDecisionReady"
-  | "popupSuppressedUntilHomeExit"
-  | "openRequested"
+  | "noticeSuppressedUntilHomeExit"
   | "previewSummary"
   | "previewOpenRequested"
   | "detectiveCaseOpenRequested"
@@ -127,15 +113,12 @@ export type NewSpecialsDataContextValue = Pick<
 
 export type NewSpecialsActionsContextValue = Pick<
   NewSpecialsContextValue,
-  | "requestOpen"
   | "requestPreviewOpen"
   | "requestDetectiveCaseOpen"
   | "requestDailyGamesOpen"
-  | "consumeOpenRequest"
   | "consumePreviewOpenRequest"
   | "consumeDetectiveCaseOpenRequest"
   | "consumeDailyGamesOpenRequest"
-  | "markPopupShown"
   | "markDetectiveCasePlayed"
   | "markSupermarketShowdownPlayed"
   | "markReviewed"
@@ -145,7 +128,6 @@ interface StoredNewSpecialsState {
   scope: string | null;
   snapshot: NewSpecialsSnapshot | null;
   pending: NewSpecialsPending | null;
-  popupState: NewSpecialsPopupState | null;
   detectiveCase: StoredDealDetectiveCase | null;
   detectiveCasePlayedPublicationKey: string | null;
   detectiveCasePlayedQuestionKind: DealDetectiveQuestionKind | null;
@@ -220,7 +202,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const { user, profile, loading: authLoading, isAnonymousSession, session } = useAuthStatus();
   const detectiveAccessToken = session?.access_token ?? null;
   const scope = authLoading ? null : getNewSpecialsStorageScope(user?.id, isAnonymousSession);
-  const [stored, setStored] = useState<StoredNewSpecialsState>({ scope: null, snapshot: null, pending: null, popupState: null, detectiveCase: null, detectiveCasePlayedPublicationKey: null, detectiveCasePlayedQuestionKind: null });
+  const [stored, setStored] = useState<StoredNewSpecialsState>({ scope: null, snapshot: null, pending: null, detectiveCase: null, detectiveCasePlayedPublicationKey: null, detectiveCasePlayedQuestionKind: null });
   const [playedPairKeys, setPlayedPairKeys] = useState<string[]>([]);
   const [playedPairHistoryReady, setPlayedPairHistoryReady] = useState(false);
   const [dailyGameDate, setDailyGameDate] = useState(() => newZealandGameDate());
@@ -232,14 +214,11 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   const [localDailyGameState, setLocalDailyGameState] = useState<{ scope: string | null; gameDate: string; gameTypes: DailyDetectiveGameType[] }>({ scope: null, gameDate: "", gameTypes: [] });
   const [serverDailyGameState, setServerDailyGameState] = useState<{ scope: string | null; gameDate: string; gameTypes: DailyDetectiveGameType[]; ready: boolean }>({ scope: null, gameDate: "", gameTypes: [], ready: false });
   const [now] = useState(() => Date.now());
-  const [openRequested, setOpenRequested] = useState(false);
   const [previewOpenRequested, setPreviewOpenRequested] = useState(false);
   const [detectiveCaseOpenRequested, setDetectiveCaseOpenRequested] = useState(false);
   const [dailyGamesOpenRequested, setDailyGamesOpenRequested] = useState(false);
   const [lastProcessedPublicationKey, setLastProcessedPublicationKey] = useState<string | null>(null);
-  const [sessionPopupState, setSessionPopupState] = useState<NewSpecialsPopupState | null>(null);
-  const [popupSuppressedUntilHomeExit, setPopupSuppressedUntilHomeExit] = useState(false);
-  const [popupShownSessionScope, setPopupShownSessionScope] = useState<string | null>(null);
+  const [noticeSuppressedUntilHomeExit, setNoticeSuppressedUntilHomeExit] = useState(false);
   const [didYouKnowLaunchSeed, setDidYouKnowLaunchSeed] = useState<number | null>(null);
   const suppressionReachedHomeRef = useRef(false);
   const suppressionSawSignedOutScopeRef = useRef(false);
@@ -325,16 +304,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!scope) return;
     setLastProcessedPublicationKey(null);
-    setSessionPopupState(null);
     const hydratedPending = readNewSpecialsPending(scope);
-    let hydratedPopupState = readNewSpecialsPopupState(scope);
-    // Migrate the old per-batch flag conservatively. The old implementation
-    // did not store the exact presentation time, so the batch detection time
-    // is the safest timestamp to retain for the migrated presentation state.
-    if (!hydratedPopupState && hydratedPending?.popupPresented) {
-      hydratedPopupState = createNewSpecialsPopupState(hydratedPending.summary, null, hydratedPending.detectedAt);
-      writeNewSpecialsPopupState(hydratedPopupState, scope);
-    }
     const hydratedPlayedState = readStoredDealDetectivePlayedState(scope);
     const hydratedDailyState = readDailyGameState(scope);
     const hydratedPairKeys = readStoredDealDetectivePairKeys(scope);
@@ -355,7 +325,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       scope,
       snapshot: readNewSpecialsSnapshot(scope),
       pending: hydratedPending,
-      popupState: hydratedPopupState,
       detectiveCase: hydratedDetectiveCase,
       detectiveCasePlayedPublicationKey: hydratedPlayedState?.publicationKey ?? null,
       detectiveCasePlayedQuestionKind: hydratedPlayedState?.questionKind ?? null,
@@ -364,7 +333,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     setLocalDailyGameState({ scope, gameDate: hydratedDailyState.gameDate, gameTypes: hydratedDailyState.completedGameTypes });
     setServerDailyGameState({ scope, gameDate: dailyGameDate, gameTypes: [], ready: isAnonymousSession || !detectiveAccessToken });
     setPlayedPairHistoryReady(isAnonymousSession);
-    setOpenRequested(false);
     setPreviewOpenRequested(false);
     setDetectiveCaseOpenRequested(false);
     setDailyGamesOpenRequested(false);
@@ -430,28 +398,13 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   }, [dailyGameDate, dailyHistoryRetryCount, detectiveAccessToken, isAnonymousSession, scope]);
 
   useEffect(() => {
-    const suppressPopup = () => {
+    const suppressNotice = () => {
       suppressionReachedHomeRef.current = false;
       suppressionSawSignedOutScopeRef.current = false;
-      setPopupSuppressedUntilHomeExit(true);
+      setNoticeSuppressedUntilHomeExit(true);
     };
-    window.addEventListener(NEW_SPECIALS_POPUP_SUPPRESS_EVENT, suppressPopup);
-    return () => window.removeEventListener(NEW_SPECIALS_POPUP_SUPPRESS_EVENT, suppressPopup);
-  }, []);
-
-  useEffect(() => {
-    let leftApp = false;
-    const resetVisitOnReturn = () => {
-      if (document.visibilityState === "hidden") leftApp = true;
-      else if (leftApp) {
-        leftApp = false;
-        // An iOS WebView can survive many app opens. A popup from an earlier
-        // visit must not suppress the Home summary for the rest of its life.
-        setPopupShownSessionScope(null);
-      }
-    };
-    document.addEventListener("visibilitychange", resetVisitOnReturn);
-    return () => document.removeEventListener("visibilitychange", resetVisitOnReturn);
+    window.addEventListener(NEW_SPECIALS_NOTICE_SUPPRESS_EVENT, suppressNotice);
+    return () => window.removeEventListener(NEW_SPECIALS_NOTICE_SUPPRESS_EVENT, suppressNotice);
   }, []);
 
   useEffect(() => {
@@ -463,8 +416,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       if (!isActive) leftApp = true;
       else if (leftApp) {
         leftApp = false;
-        setPopupShownSessionScope(null);
-        setPopupSuppressedUntilHomeExit(false);
+        setNoticeSuppressedUntilHomeExit(false);
       }
     }).then((listener) => {
       if (cancelled) void listener.remove();
@@ -477,47 +429,42 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!popupSuppressedUntilHomeExit) return;
+    if (!noticeSuppressedUntilHomeExit) return;
     if (pathname === "/") {
       suppressionReachedHomeRef.current = true;
       return;
     }
     if (suppressionReachedHomeRef.current) {
       suppressionReachedHomeRef.current = false;
-      setPopupSuppressedUntilHomeExit(false);
+      setNoticeSuppressedUntilHomeExit(false);
     }
-  }, [pathname, popupSuppressedUntilHomeExit]);
+  }, [pathname, noticeSuppressedUntilHomeExit]);
 
   useEffect(() => {
-    if (!popupSuppressedUntilHomeExit || !scope) return;
+    if (!noticeSuppressedUntilHomeExit || !scope) return;
     if (scope === "device") suppressionSawSignedOutScopeRef.current = true;
     else if (suppressionSawSignedOutScopeRef.current) {
       // A new sign-in on Home is a new account context, not the logout
       // transition that requested suppression.
       suppressionSawSignedOutScopeRef.current = false;
-      setPopupSuppressedUntilHomeExit(false);
+      setNoticeSuppressedUntilHomeExit(false);
     }
-  }, [popupSuppressedUntilHomeExit, scope]);
+  }, [noticeSuppressedUntilHomeExit, scope]);
 
   useEffect(() => {
-    if (!popupSuppressedUntilHomeExit) return;
+    if (!noticeSuppressedUntilHomeExit) return;
     let wasBackgrounded = false;
     const releaseOnNextForeground = () => {
       if (document.visibilityState === "hidden") wasBackgrounded = true;
-      else if (wasBackgrounded) setPopupSuppressedUntilHomeExit(false);
+      else if (wasBackgrounded) setNoticeSuppressedUntilHomeExit(false);
     };
     document.addEventListener("visibilitychange", releaseOnNextForeground);
     return () => document.removeEventListener("visibilitychange", releaseOnNextForeground);
-  }, [popupSuppressedUntilHomeExit]);
+  }, [noticeSuppressedUntilHomeExit]);
 
   const previousSnapshot = storageReady ? stored.snapshot : null;
   const pending = storageReady ? stored.pending : null;
-  const persistedPopupState = storageReady ? stored.popupState : null;
   const activePending = pending && isNewSpecialsPendingActive(pending) ? pending : null;
-  const popupState = sessionPopupState && (
-    !persistedPopupState
-    || (sessionPopupState.lastShownAt ?? -1) >= (persistedPopupState.lastShownAt ?? -1)
-  ) ? sessionPopupState : persistedPopupState;
   const detectedSummary = useMemo(
     () => {
       if (!previousSnapshot) return null;
@@ -539,9 +486,10 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
   // on every refresh.
   const [previewSummary, setPreviewSummary] = useState<NewSpecialsSummary>(EMPTY_PREVIEW_SUMMARY);
   // Only expose a summary once its persisted batch exists. This prevents the
-  // launch popup from racing the storage write on a cold load.
+  // Home header notice from racing the storage write on a cold load.
   const digest = activePending?.summary ?? null;
   const pendingDigest = activePending?.summary ?? null;
+  const digestBatchId = activePending?.batchId ?? null;
   const storedDetectiveCase = storageReady && stored.detectiveCase && (now === 0 || stored.detectiveCase.expiresAt > now)
     ? stored.detectiveCase
     : null;
@@ -553,7 +501,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     || storedDetectiveCase.publicationKey !== cataloguePublicationKey;
   // The profile-menu game can use the current catalogue when there is no
   // unread new-specials batch. This keeps the game discoverable for returning
-  // users without making the automatic new-deals popup reappear.
+  // users without automatically reopening the new-deals notice.
   const buildCurrentQuizCase = useCallback((rotationIndex = 0) => {
     const summaries = [
       detectedSummary?.total ? detectedSummary : activePending?.summary,
@@ -659,7 +607,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
         : clearNewSpecialsPending(scope));
       if (wroteSnapshot && wrotePending) {
         setLastProcessedPublicationKey(cataloguePublicationKey);
-        setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending, popupState: persistedPopupState }));
+        setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending }));
       }
       return;
     }
@@ -669,7 +617,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
       if (wroteSnapshot && clearedPending) {
         setLastProcessedPublicationKey(cataloguePublicationKey);
-        setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null, popupState: persistedPopupState }));
+        setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null }));
       }
       return;
     }
@@ -684,7 +632,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
       if (wroteSnapshot && clearedPending) {
         setLastProcessedPublicationKey(cataloguePublicationKey);
-        setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null, popupState: persistedPopupState }));
+        setStored((current) => ({ ...current, scope, snapshot: currentSnapshot, pending: null }));
       }
       return;
     }
@@ -703,9 +651,9 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
 
     if (writeNewSpecialsPending(nextPending, scope)) {
       setLastProcessedPublicationKey(cataloguePublicationKey);
-      setStored((current) => ({ ...current, scope, snapshot: previousSnapshot, pending: nextPending, popupState: persistedPopupState }));
+      setStored((current) => ({ ...current, scope, snapshot: previousSnapshot, pending: nextPending }));
     }
-  }, [cataloguePublicationComplete, cataloguePublicationKey, detectedSummary, lastProcessedPublicationKey, loadingProducts, pending, persistedPopupState, previousSnapshot, products, scope, storageReady]);
+  }, [cataloguePublicationComplete, cataloguePublicationKey, detectedSummary, lastProcessedPublicationKey, loadingProducts, pending, previousSnapshot, products, scope, storageReady]);
 
   // The detective case is intentionally separate from the unread-deals batch.
   // Reviewing or dismissing the batch must not make an unanswered case
@@ -779,21 +727,11 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       const wrotePending = wroteSnapshot && (next.pending
         ? writeNewSpecialsPending(next.pending, scope)
         : clearNewSpecialsPending(scope));
-      if (wroteSnapshot && wrotePending) setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending, popupState: persistedPopupState }));
+      if (wroteSnapshot && wrotePending) setStored((current) => ({ ...current, scope, snapshot: next.baseline, pending: next.pending }));
     }, Math.max(0, pending.expiresAt - Date.now()));
     return () => window.clearTimeout(expiryTimer);
-  }, [pending, persistedPopupState, scope, storageReady]);
+  }, [pending, scope, storageReady]);
   /* eslint-enable react-hooks/set-state-in-effect */
-
-  const popupEligible = Boolean(
-    activePending
-    && canShowNewSpecialsPopup(activePending.summary, popupState, cataloguePublicationKey),
-  );
-  const popupShownThisSession = Boolean(scope && popupShownSessionScope === scope);
-
-  const requestOpen = useCallback(() => {
-    if (!popupSuppressedUntilHomeExit && pendingDigest?.total && popupEligible) setOpenRequested(true);
-  }, [pendingDigest, popupEligible, popupSuppressedUntilHomeExit]);
 
   const requestPreviewOpen = useCallback(() => {
     if (!storageReady || loadingProducts) return;
@@ -949,10 +887,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     setDetectiveCaseOpenRequested(true);
   }, [canOpenDetectiveCase, cataloguePublicationKey, candidateCase, completedDailyGameTypes, currentFastCasePool, currentQuizCase, detectiveCase, playedPairHistoryReady, scope, storageReady, storedCaseMatchesPublication]);
 
-  const consumeOpenRequest = useCallback(() => {
-    setOpenRequested(false);
-  }, []);
-
   const consumePreviewOpenRequest = useCallback(() => {
     setPreviewOpenRequested(false);
   }, []);
@@ -991,38 +925,6 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     markDailyGamePlayed("supermarket-showdown");
   }, [markDailyGamePlayed, playedPairKeys, scope, storageReady]);
 
-  const markPopupShown = useCallback(() => {
-    if (!scope || !storageReady || !activePending) return;
-    if (
-      popupShownSessionScope === scope
-      && popupState?.lastShownPublicationKey === cataloguePublicationKey
-      && popupState.lastShownFingerprint === getNewSpecialsSummaryFingerprint(activePending.summary)
-    ) return;
-    setPopupShownSessionScope(scope);
-    // Once these specials have been shown, only changes after this catalogue
-    // snapshot should survive the unread batch's expiry.
-    const nextPending = {
-      ...activePending,
-      popupPresented: true,
-      snapshot: createNewSpecialsSnapshot(products),
-    };
-    const nextPopupState = createNewSpecialsPopupState(activePending.summary, cataloguePublicationKey);
-    const wrotePending = writeNewSpecialsPending(nextPending, scope);
-    const wrotePopupState = writeNewSpecialsPopupState(nextPopupState, scope);
-    // Keep a session-only fallback when storage is unavailable. This does not
-    // claim the presentation state was persisted, but it prevents repeated
-    // interruption during the current session.
-    setSessionPopupState(nextPopupState);
-    setStored((current) => ({
-      ...current,
-      scope,
-      snapshot: previousSnapshot,
-      pending: wrotePending ? nextPending : activePending,
-      popupState: wrotePopupState ? nextPopupState : persistedPopupState,
-    }));
-    setOpenRequested(false);
-  }, [activePending, cataloguePublicationKey, persistedPopupState, popupShownSessionScope, popupState, previousSnapshot, products, scope, storageReady]);
-
   const markReviewed = useCallback((dealKeys?: string[], filter: DealFilter = "all") => {
     if (!scope || !storageReady || !activePending) return;
     const reviewedKeys = filterReviewKeys(activePending.summary, dealKeys, filter);
@@ -1033,9 +935,8 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       const wroteSnapshot = writeNewSpecialsSnapshot(snapshotToKeep, scope);
       const clearedPending = wroteSnapshot && clearNewSpecialsPending(scope);
       if (wroteSnapshot && clearedPending) {
-        setStored((current) => ({ ...current, scope, snapshot: snapshotToKeep, pending: null, popupState: persistedPopupState }));
+        setStored((current) => ({ ...current, scope, snapshot: snapshotToKeep, pending: null }));
       }
-      setOpenRequested(false);
       return;
     }
 
@@ -1044,36 +945,24 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     const nextPending = {
       ...activePending,
       summary: remainingSummary,
-      popupPresented: true,
       snapshot: baselineAfterReview(activePending.snapshot, currentSnapshot, reviewedKeys),
     };
-    const nextPopupState: NewSpecialsPopupState = popupState
-      ? { ...popupState, lastShownFingerprint: getNewSpecialsSummaryFingerprint(remainingSummary) }
-      : {
-          version: NEW_SPECIALS_POPUP_STATE_VERSION,
-          lastShownAt: null,
-          lastShownFingerprint: getNewSpecialsSummaryFingerprint(remainingSummary),
-          lastShownPublicationKey: cataloguePublicationKey,
-        };
     const wroteBaseline = writeNewSpecialsSnapshot(nextBaseline, scope);
     const wrotePending = wroteBaseline && writeNewSpecialsPending(nextPending, scope);
     if (wrotePending) {
-      const wrotePopupState = writeNewSpecialsPopupState(nextPopupState, scope);
-      setSessionPopupState(nextPopupState);
       setStored((current) => ({
         ...current,
         scope,
         snapshot: nextBaseline,
         pending: nextPending,
-        popupState: wrotePopupState ? nextPopupState : persistedPopupState,
       }));
     }
-    setOpenRequested(false);
-  }, [activePending, cataloguePublicationKey, persistedPopupState, popupState, previousSnapshot, products, scope, storageReady]);
+  }, [activePending, previousSnapshot, products, scope, storageReady]);
 
   const value = useMemo<NewSpecialsContextValue>(
     () => ({
       digest,
+      digestBatchId,
       detectiveCase,
       availableDetectiveCase,
       hasUnplayedDetectiveCase: canOpenDetectiveCase,
@@ -1083,35 +972,30 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       canOpenDailyGames,
       dailyGamesPreparing,
       hasPendingDigest: Boolean(pendingDigest?.total),
-      popupEligible,
-      popupShownThisSession,
       didYouKnowLaunchSeed,
       launchDecisionReady,
-      popupSuppressedUntilHomeExit,
-      openRequested,
+      noticeSuppressedUntilHomeExit,
       previewSummary,
       previewOpenRequested,
       detectiveCaseOpenRequested,
       dailyGamesOpenRequested,
-      requestOpen,
       requestPreviewOpen,
       requestDetectiveCaseOpen,
       requestDailyGamesOpen,
-      consumeOpenRequest,
       consumePreviewOpenRequest,
       consumeDetectiveCaseOpenRequest,
       consumeDailyGamesOpenRequest,
-      markPopupShown,
       markReviewed,
       markDetectiveCasePlayed,
       markSupermarketShowdownPlayed,
     }),
-    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, detectiveCase, detectiveCaseOpenRequested, dailyGamesOpenRequested, dailyGamesPreparing, digest, didYouKnowLaunchSeed, launchDecisionReady, markDetectiveCasePlayed, markPopupShown, markReviewed, markSupermarketShowdownPlayed, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, requestDailyGamesOpen, requestDetectiveCaseOpen, requestOpen, requestPreviewOpen, showdownCase],
+    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumePreviewOpenRequest, digest, digestBatchId, detectiveCase, detectiveCaseOpenRequested, dailyGamesOpenRequested, dailyGamesPreparing, didYouKnowLaunchSeed, launchDecisionReady, markDetectiveCasePlayed, markReviewed, markSupermarketShowdownPlayed, noticeSuppressedUntilHomeExit, pendingDigest, previewOpenRequested, previewSummary, requestDailyGamesOpen, requestDetectiveCaseOpen, requestPreviewOpen, showdownCase],
   );
 
   const dataValue = useMemo<NewSpecialsDataContextValue>(
     () => ({
       digest,
+      digestBatchId,
       detectiveCase,
       availableDetectiveCase,
       hasUnplayedDetectiveCase: canOpenDetectiveCase,
@@ -1121,36 +1005,30 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
       canOpenDailyGames,
       dailyGamesPreparing,
       hasPendingDigest: Boolean(pendingDigest?.total),
-      popupEligible,
-      popupShownThisSession,
       didYouKnowLaunchSeed,
       launchDecisionReady,
-      popupSuppressedUntilHomeExit,
-      openRequested,
+      noticeSuppressedUntilHomeExit,
       previewSummary,
       previewOpenRequested,
       detectiveCaseOpenRequested,
       dailyGamesOpenRequested,
     }),
-    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, dailyGamesOpenRequested, dailyGamesPreparing, detectiveCase, detectiveCaseOpenRequested, digest, didYouKnowLaunchSeed, launchDecisionReady, openRequested, pendingDigest, popupEligible, popupShownThisSession, popupSuppressedUntilHomeExit, previewOpenRequested, previewSummary, showdownCase],
+    [availableDetectiveCase, canOpenDailyGames, canOpenDetectiveCase, canOpenSupermarketShowdown, dailyGamesOpenRequested, dailyGamesPreparing, detectiveCase, detectiveCaseOpenRequested, digest, digestBatchId, didYouKnowLaunchSeed, launchDecisionReady, noticeSuppressedUntilHomeExit, pendingDigest, previewOpenRequested, previewSummary, showdownCase],
   );
 
   const actionsValue = useMemo<NewSpecialsActionsContextValue>(
     () => ({
-      requestOpen,
       requestPreviewOpen,
       requestDetectiveCaseOpen,
       requestDailyGamesOpen,
-      consumeOpenRequest,
       consumePreviewOpenRequest,
       consumeDetectiveCaseOpenRequest,
       consumeDailyGamesOpenRequest,
-      markPopupShown,
       markDetectiveCasePlayed,
       markSupermarketShowdownPlayed,
       markReviewed,
     }),
-    [consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, markDetectiveCasePlayed, markPopupShown, markReviewed, markSupermarketShowdownPlayed, requestDailyGamesOpen, requestDetectiveCaseOpen, requestOpen, requestPreviewOpen],
+    [consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumePreviewOpenRequest, markDetectiveCasePlayed, markReviewed, markSupermarketShowdownPlayed, requestDailyGamesOpen, requestDetectiveCaseOpen, requestPreviewOpen],
   );
 
   return (

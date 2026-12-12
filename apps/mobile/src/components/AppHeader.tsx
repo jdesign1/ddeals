@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Check, LayoutGrid, Menu, RefreshCw, Share2 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { ArrowLeft, Check, LayoutGrid, Menu, RefreshCw, Share2, X } from "lucide-react";
 import NewSpecialsModal from "@/components/NewSpecialsModal";
 import { LAUNCH_SPLASH_COMPLETE_EVENT } from "@/components/LaunchSplash";
 import WinkMascot from "@/components/WinkMascot";
 import { useAuthStatus } from "@/lib/auth-context";
-import { getAccountDisplayName } from "@/lib/account-display";
+import { getAccountDisplayName, getAccountMetadataName } from "@/lib/account-display";
 import { useHeaderOverride } from "@/lib/header-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
+import { getNewSpecialsStorageScope } from "@/lib/new-specials";
 import {
   HOME_BELT_ORDER_OPEN_EVENT,
   publishHomeSearchDocked,
@@ -38,6 +39,36 @@ const ROUTE_TITLES: Record<string, string> = {
   "/report-deal": "Report an incorrect deal",
 };
 
+const DISMISSED_NEW_DEALS_NOTICE_PREFIX = "dd-home-new-deals-notice-dismissed-v1:";
+
+function readDismissedNewDealsBatch(scope: string): string | null {
+  try {
+    return window.localStorage.getItem(`${DISMISSED_NEW_DEALS_NOTICE_PREFIX}${encodeURIComponent(scope)}`);
+  } catch {
+    return null;
+  }
+}
+
+function writeDismissedNewDealsBatch(scope: string, batchId: string): void {
+  try {
+    window.localStorage.setItem(`${DISMISSED_NEW_DEALS_NOTICE_PREFIX}${encodeURIComponent(scope)}`, batchId);
+  } catch {
+    // The current session still hides a dismissed notice if storage is unavailable.
+  }
+}
+
+function formatCataloguePublicationDate(publicationKey: string | null): string | null {
+  if (!publicationKey) return null;
+  const numericTimestamp = Number(publicationKey);
+  const date = new Date(Number.isFinite(numericTimestamp) ? numericTimestamp : publicationKey);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat("en-NZ", {
+    day: "numeric",
+    month: "short",
+    timeZone: "Pacific/Auckland",
+  }).format(date);
+}
+
 export default function AppHeader({
   sticky = true,
   collapseOnCheckDeals = false,
@@ -53,13 +84,12 @@ export default function AppHeader({
   const { override } = useHeaderOverride();
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
-  const { loadingProducts, cataloguePublicationComplete } = useSearchCatalogue();
+  const { loadingProducts, catalogueLiveLoaded, cataloguePublicationKey, cataloguePublicationComplete } = useSearchCatalogue();
   const {
     digest,
+    digestBatchId,
     launchDecisionReady,
-    popupEligible,
-    popupSuppressedUntilHomeExit,
-    openRequested,
+    noticeSuppressedUntilHomeExit,
     availableDetectiveCase,
     detectiveCaseOpenRequested,
     dailyGamesOpenRequested,
@@ -72,14 +102,13 @@ export default function AppHeader({
     previewOpenRequested,
   } = useNewSpecialsData();
   const {
-    consumeOpenRequest,
     consumePreviewOpenRequest,
     consumeDetectiveCaseOpenRequest,
     consumeDailyGamesOpenRequest,
-    markPopupShown,
     markDetectiveCasePlayed,
     markSupermarketShowdownPlayed,
   } = useNewSpecialsActions();
+  const prefersReducedMotion = useReducedMotion();
   const [isHiddenOnCheckDeals, setIsHiddenOnCheckDeals] = useState(false);
   const [isHomeSearchDocked, setIsHomeSearchDocked] = useState(false);
   const [isLaunchSplashFinished, setIsLaunchSplashFinished] = useState(false);
@@ -88,6 +117,113 @@ export default function AppHeader({
   const [newSpecialsModalGameOnly, setNewSpecialsModalGameOnly] = useState(false);
   const [newSpecialsModalDailyGames, setNewSpecialsModalDailyGames] = useState(false);
   const [newSpecialsModalPreview, setNewSpecialsModalPreview] = useState(false);
+  const [dismissedNotice, setDismissedNotice] = useState<{ scope: string | null; batchId: string | null; ready: boolean }>({ scope: null, batchId: null, ready: false });
+  const [showWelcomeGreeting, setShowWelcomeGreeting] = useState(false);
+  const [homeVisitId, setHomeVisitId] = useState(0);
+  const homeVisitNoticeInitializedRef = useRef(false);
+  const lastHomeNoticePathRef = useRef(pathname);
+  const wasHomeAppBackgroundedRef = useRef(false);
+  const animatedNoticeKeysRef = useRef(new Set<string>());
+
+  const noticeScope = authLoading ? null : getNewSpecialsStorageScope(user?.id, isAnonymousSession);
+  const greetingSourceName = isAnonymousSession || !user
+    ? null
+    : profile?.full_name?.trim() || getAccountMetadataName(user);
+  const greetingName = greetingSourceName?.split(/\s+/)[0] ?? null;
+  const catalogueUpdatedDate = formatCataloguePublicationDate(cataloguePublicationKey);
+  const homeNoticeDataReady = Boolean(
+    pathname === "/"
+    && !isSearchActive
+    && !isHomeSearchDocked
+    && isLaunchSplashFinished
+    && launchDecisionReady
+    && noticeScope
+    && dismissedNotice.ready
+    && dismissedNotice.scope === noticeScope
+    && !noticeSuppressedUntilHomeExit,
+  );
+  const homeWelcomeDataReady = Boolean(
+    homeNoticeDataReady
+    && !loadingProducts
+    && catalogueLiveLoaded
+    && cataloguePublicationComplete
+    && cataloguePublicationKey,
+  );
+  const showNewDealsNotice = Boolean(
+    homeNoticeDataReady
+    && digest?.total
+    && digestBatchId
+    && dismissedNotice.batchId !== digestBatchId,
+  );
+
+  useEffect(() => {
+    if (!noticeScope) return;
+    setDismissedNotice({
+      scope: noticeScope,
+      batchId: readDismissedNewDealsBatch(noticeScope),
+      ready: true,
+    });
+  }, [noticeScope]);
+
+  useEffect(() => {
+    if (lastHomeNoticePathRef.current === pathname) return;
+    const wasHome = lastHomeNoticePathRef.current === "/";
+    const isHome = pathname === "/";
+    lastHomeNoticePathRef.current = pathname;
+    if (wasHome && !isHome) {
+      homeVisitNoticeInitializedRef.current = false;
+      setShowWelcomeGreeting(false);
+    } else if (!wasHome && isHome) {
+      setHomeVisitId((current) => current + 1);
+      homeVisitNoticeInitializedRef.current = false;
+      setShowWelcomeGreeting(false);
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    if (digest?.total) {
+      setShowWelcomeGreeting(false);
+      if (homeNoticeDataReady) homeVisitNoticeInitializedRef.current = true;
+      return;
+    }
+    if (!homeWelcomeDataReady || homeVisitNoticeInitializedRef.current) return;
+    if (profileLoading) return;
+    homeVisitNoticeInitializedRef.current = true;
+    setShowWelcomeGreeting(true);
+  }, [digest?.total, homeWelcomeDataReady, homeNoticeDataReady, profileLoading]);
+
+  useEffect(() => {
+    if (!showWelcomeGreeting) return;
+    const timer = window.setTimeout(() => setShowWelcomeGreeting(false), 2_800);
+    return () => window.clearTimeout(timer);
+  }, [homeVisitId, showWelcomeGreeting]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        wasHomeAppBackgroundedRef.current = true;
+        return;
+      }
+      if (!wasHomeAppBackgroundedRef.current) return;
+      wasHomeAppBackgroundedRef.current = false;
+      if (
+        pathname !== "/"
+        || isSearchActive
+        || isHomeSearchDocked
+        || (pathname === "/" && isHiddenOnCheckDeals)
+        || digest?.total
+        || !homeWelcomeDataReady
+        || profileLoading
+      ) return;
+      homeVisitNoticeInitializedRef.current = true;
+      setHomeVisitId((current) => current + 1);
+      setShowWelcomeGreeting(true);
+    };
+
+    if (document.visibilityState === "hidden") wasHomeAppBackgroundedRef.current = true;
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [digest?.total, homeWelcomeDataReady, isHiddenOnCheckDeals, isHomeSearchDocked, isSearchActive, pathname, profileLoading]);
 
   useEffect(() => {
     const syncSplashState = (isComplete = false) => setIsLaunchSplashFinished(isComplete || !document.querySelector(".launch-splash"));
@@ -154,49 +290,33 @@ export default function AppHeader({
     void import("@/components/SupermarketShowdown").catch(() => {});
   }, [canOpenDailyGames, dailyGamesPreparing]);
 
-  const shouldPresentNewSpecialsModal = isLaunchSplashFinished
-    && !loadingProducts
-    && cataloguePublicationComplete
-    && launchDecisionReady
-    && (digest?.total ?? 0) > 0
-    && pathname === "/"
-    && !popupSuppressedUntilHomeExit;
   const shouldPresentDetectiveCaseModal = isLaunchSplashFinished
     && detectiveCaseOpenRequested
     && Boolean(availableDetectiveCase);
   const shouldPresentDailyGamesModal = isLaunchSplashFinished && dailyGamesOpenRequested;
   const shouldPresentNewSpecialsPreview = isLaunchSplashFinished
     && previewOpenRequested
-    && !popupSuppressedUntilHomeExit;
+    && !noticeSuppressedUntilHomeExit;
   const newSpecialsModalVisible = isNewSpecialsModalOpen
-    && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || newSpecialsModalPreview || pathname === "/")
-    && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || !popupSuppressedUntilHomeExit);
+    && (newSpecialsModalGameOnly || newSpecialsModalDailyGames || newSpecialsModalPreview);
   useEffect(() => {
-    const shouldPresentAutomatically = shouldPresentNewSpecialsModal && (openRequested || popupEligible);
-    if (!shouldPresentAutomatically && !shouldPresentDetectiveCaseModal && !shouldPresentDailyGamesModal && !shouldPresentNewSpecialsPreview) return;
+    if (!shouldPresentDetectiveCaseModal && !shouldPresentDailyGamesModal && !shouldPresentNewSpecialsPreview) return;
     const presentationTimer = window.setTimeout(() => {
       const openDailyGames = shouldPresentDailyGamesModal;
       const openGameOnly = !openDailyGames && shouldPresentDetectiveCaseModal;
       const openPreview = !openDailyGames && !openGameOnly && shouldPresentNewSpecialsPreview;
-      if (!openDailyGames && !openGameOnly && !openPreview && (!shouldPresentNewSpecialsModal || (!openRequested && !popupEligible))) return;
-      consumeOpenRequest();
+      if (!openDailyGames && !openGameOnly && !openPreview) return;
       consumePreviewOpenRequest();
       consumeDetectiveCaseOpenRequest();
       consumeDailyGamesOpenRequest();
-      const nextSummary = openPreview ? previewSummary : digest;
-      if (!openDailyGames && !openGameOnly && !nextSummary) return;
-      setNewSpecialsModalSummary(openGameOnly || openDailyGames ? null : nextSummary);
+      setNewSpecialsModalSummary(openPreview ? previewSummary : null);
       setNewSpecialsModalGameOnly(openGameOnly);
       setNewSpecialsModalDailyGames(openDailyGames);
       setNewSpecialsModalPreview(openPreview);
       setIsNewSpecialsModalOpen(true);
     }, 0);
     return () => window.clearTimeout(presentationTimer);
-  }, [consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumeOpenRequest, consumePreviewOpenRequest, dailyGamesOpenRequested, availableDetectiveCase, digest, openRequested, popupEligible, previewOpenRequested, previewSummary, shouldPresentDailyGamesModal, shouldPresentDetectiveCaseModal, shouldPresentNewSpecialsModal, shouldPresentNewSpecialsPreview]);
-
-  useEffect(() => {
-    if (newSpecialsModalVisible && newSpecialsModalSummary && !newSpecialsModalPreview) markPopupShown();
-  }, [markPopupShown, newSpecialsModalPreview, newSpecialsModalSummary, newSpecialsModalVisible]);
+  }, [consumeDailyGamesOpenRequest, consumeDetectiveCaseOpenRequest, consumePreviewOpenRequest, dailyGamesOpenRequested, previewOpenRequested, previewSummary, shouldPresentDailyGamesModal, shouldPresentDetectiveCaseModal, shouldPresentNewSpecialsPreview]);
 
   const [lastPathname, setLastPathname] = useState(pathname);
   if (pathname !== lastPathname) {
@@ -232,15 +352,36 @@ export default function AppHeader({
       focus: false,
       dealKeys,
       sortBy: "biggest-saver",
+      showNewToYouTab: true,
     });
   }, [openSearchForFilter]);
   const handleSelectNewSpecialsFilter = useCallback((filter: DealFilter, dealKeys: string[]) => {
     setIsNewSpecialsModalOpen(false);
     openSearchForFilter(filter, { focus: false, dealKeys });
   }, [openSearchForFilter]);
+  const dismissNewDealsNotice = useCallback(() => {
+    if (!noticeScope || !digestBatchId) return;
+    writeDismissedNewDealsBatch(noticeScope, digestBatchId);
+    setDismissedNotice({ scope: noticeScope, batchId: digestBatchId, ready: true });
+  }, [digestBatchId, noticeScope]);
+  const openNewDealsNotice = useCallback(() => {
+    if (!digest?.allDealKeys.length) return;
+    handleShowAllNewDeals(digest.allDealKeys);
+  }, [digest, handleShowAllNewDeals]);
 
   const isHomeRoute = pathname === "/";
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
+  const homeNoticeAnimationKey = showNewDealsNotice && digestBatchId && noticeScope
+    ? `new-deals:${noticeScope}:${digestBatchId}`
+    : showWelcomeGreeting
+      ? `welcome:${homeVisitId}`
+      : null;
+  const shouldAnimateHomeNotice = Boolean(homeNoticeAnimationKey && !animatedNoticeKeysRef.current.has(homeNoticeAnimationKey));
+
+  useEffect(() => {
+    if (homeNoticeAnimationKey) animatedNoticeKeysRef.current.add(homeNoticeAnimationKey);
+  }, [homeNoticeAnimationKey]);
+
   const searchControl = (
     <motion.label
       layoutId={isDockedHomeHeader ? "home-search-field" : undefined}
@@ -317,6 +458,54 @@ export default function AppHeader({
               {profileButton}
               {isDockedHomeHeader && <div className="min-w-0 flex-1">{searchControl}</div>}
               {!isHomeRoute && searchControl}
+              {isHomeRoute && !isDockedHomeHeader && !isSearchActive && !isHeaderHidden && (
+                <div className="flex min-w-0 flex-1 items-center justify-center px-1">
+                  <AnimatePresence initial={false} mode="wait">
+                    {showNewDealsNotice && digest && digestBatchId && (
+                      <motion.div
+                        key={`new-deals:${noticeScope}:${digestBatchId}`}
+                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -5 } : false}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -3 }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                        aria-live="polite"
+                        className="flex min-w-0 items-center"
+                      >
+                        <button
+                          type="button"
+                          onClick={openNewDealsNotice}
+                          aria-label={`View ${digest.total} new deals${catalogueUpdatedDate ? `, updated ${catalogueUpdatedDate}` : ""}`}
+                          className="flex min-w-0 items-center justify-center rounded-full px-2 py-2 text-stone-700 transition-colors hover:bg-stone-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
+                        >
+                          <span className="truncate dd-type-meta font-semibold">{digest.total} new{catalogueUpdatedDate ? ` · ${catalogueUpdatedDate}` : ""}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={dismissNewDealsNotice}
+                          aria-label="Dismiss new deals message"
+                          className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-ink-200"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </motion.div>
+                    )}
+                    {!showNewDealsNotice && showWelcomeGreeting && (
+                      <motion.div
+                        key={`welcome:${homeVisitId}`}
+                        initial={shouldAnimateHomeNotice ? { opacity: 0, y: -5 } : false}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -3 }}
+                        transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
+                        role="status"
+                        aria-live="polite"
+                        className="min-w-0 truncate px-2 dd-type-meta font-semibold text-stone-500"
+                      >
+                        Kia ora{greetingName ? `, ${greetingName}` : ""}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
               {isHomeRoute && !isDockedHomeHeader && !isSearchActive && !isHeaderHidden && (
                 <button
                   type="button"

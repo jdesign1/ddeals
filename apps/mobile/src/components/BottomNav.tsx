@@ -7,7 +7,7 @@ import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
 import { useNotificationsData } from "@/lib/notifications-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
-import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
+import { useNewSpecialsData } from "@/lib/new-specials-context";
 import { useRouter } from "next/navigation";
 import { markNavigationStart } from "@/lib/navigation-performance";
 import { useWatchlistData } from "@/lib/watchlist-context";
@@ -220,7 +220,6 @@ const TABS: {
 ];
 
 const CONTACT_ROUTES = ["/support", "/report-deal"];
-const NOOP_REQUEST_OPEN = () => {};
 
 const BottomNavTab = memo(function BottomNavTab({
   href,
@@ -232,7 +231,6 @@ const BottomNavTab = memo(function BottomNavTab({
   prefetchRoute,
   isSearchActive,
   closeSearch,
-  requestOpen,
 }: {
   href: string;
   label: string;
@@ -243,7 +241,6 @@ const BottomNavTab = memo(function BottomNavTab({
   prefetchRoute: (href: string) => void;
   isSearchActive: boolean;
   closeSearch: () => void;
-  requestOpen: () => void;
 }) {
   return (
     <Link
@@ -265,7 +262,6 @@ const BottomNavTab = memo(function BottomNavTab({
       onClick={() => {
         if (!isActive) markNavigationStart(href);
         if (isSearchActive) closeSearch();
-        if (hasNewSpecials) requestOpen();
       }}
       className="flex min-w-0 flex-1 items-center justify-center py-1.5 transition-transform duration-100 active:scale-[0.98]"
     >
@@ -321,7 +317,6 @@ export default function BottomNav() {
   const { savedProductIds, savedItemsReady } = useWatchlistData();
   const { isOpen: isDrawerOpen } = useNavigationDrawer();
   const { hasPendingDigest } = useNewSpecialsData();
-  const { requestOpen } = useNewSpecialsActions();
   const hasUnreadCurrentWatchlistUpdates = useMemo(() => {
     if (!catalogueLiveLoaded || !savedItemsReady || unreadAlerts.length === 0) return false;
     const currentSpecialProductIds = new Set(
@@ -408,7 +403,6 @@ export default function BottomNav() {
             prefetchRoute={prefetchRoute}
             isSearchActive={isSearchActive}
             closeSearch={closeSearch}
-            requestOpen={href === "/" ? requestOpen : NOOP_REQUEST_OPEN}
           />
         ))}
       </nav>
