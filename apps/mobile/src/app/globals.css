@@ -2174,7 +2174,7 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 
 .dd-home-section-compact-bottom {
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.25rem;
 }
 
 /* Safe-area padding/offset, as plain CSS instead of Tailwind arbitrary-value

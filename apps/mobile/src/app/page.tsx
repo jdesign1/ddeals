@@ -305,6 +305,7 @@ function CheckDealsToolbar({
     () => availableStoreKeys.map((id) => ({ id, label: STORE_DISPLAY_FALLBACK[id] || id })),
     [availableStoreKeys],
   );
+  const toolbarTopPadding = toolbarVisible && dealFilter !== "all" ? "pt-1" : "pt-0";
 
   return (
     <>
@@ -312,7 +313,7 @@ function CheckDealsToolbar({
         <h2 className="dd-type-section text-stone-900">Standout specials</h2>
       </div>
       <div
-        className={`check-deals-toolbar sticky z-20 grid overflow-hidden px-5 ${surfaceClassName} ${toolbarVisible ? "pt-1" : "pt-0"} ${toolbarVisible ? "" : "check-deals-toolbar-hidden"} ${
+        className={`check-deals-toolbar sticky z-20 grid overflow-hidden px-5 ${surfaceClassName} ${toolbarTopPadding} ${toolbarVisible ? "" : "check-deals-toolbar-hidden"} ${
           toolbarHeaderHidden ? "check-deals-toolbar-header-hidden" : ""
         }`}
         style={{
