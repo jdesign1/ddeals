@@ -104,7 +104,7 @@ export default function CheckDealsBeltOrderSheet({
               <div className="dd-bottom-sheet-titlebar flex items-center justify-between border-b border-stone-100 px-5 pb-3 pt-4">
                 <div>
                   <h3 id="check-deals-belt-order-title" className="dd-type-sheet-title text-stone-900">Change page order</h3>
-                  <p id="check-deals-belt-order-help" aria-live="polite" className="mt-1 dd-type-meta text-stone-500">
+                  <p id="check-deals-belt-order-help" aria-live="polite" className="sr-only">
                     {moveAnnouncement}
                   </p>
                 </div>

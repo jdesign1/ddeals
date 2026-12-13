@@ -82,6 +82,7 @@ export default function AppHeader({
   const pathname = usePathname();
   const { isAnonymousSession, user, profile, profileLoading, session, loading: authLoading } = useAuthStatus();
   const isLoggedOut = !authLoading && (!user || isAnonymousSession);
+  const signedInUserId = user && !isAnonymousSession ? user.id : null;
   const { override } = useHeaderOverride();
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
@@ -120,11 +121,12 @@ export default function AppHeader({
   const [newSpecialsModalDailyGames, setNewSpecialsModalDailyGames] = useState(false);
   const [newSpecialsModalPreview, setNewSpecialsModalPreview] = useState(false);
   const [dismissedNotice, setDismissedNotice] = useState<{ scope: string | null; batchId: string | null; ready: boolean }>({ scope: null, batchId: null, ready: false });
-  const [welcomeGreetingDismissedVisitId, setWelcomeGreetingDismissedVisitId] = useState<number | null>(null);
-  const [homeGreetingDelayElapsedVisitId, setHomeGreetingDelayElapsedVisitId] = useState<number | null>(null);
+  const [welcomeGreetingDismissedKey, setWelcomeGreetingDismissedKey] = useState<string | null>(null);
+  const [homeGreetingDelayElapsedKey, setHomeGreetingDelayElapsedKey] = useState<string | null>(null);
   const [homeNoticeDelayElapsedVisitId, setHomeNoticeDelayElapsedVisitId] = useState<number | null>(null);
   const [homeVisitId, setHomeVisitId] = useState(0);
   const lastHomeNoticePathRef = useRef(pathname);
+  const previousSignedInUserIdRef = useRef(signedInUserId);
   const wasHomeAppBackgroundedRef = useRef(false);
   const animatedNoticeKeysRef = useRef(new Set<string>());
 
@@ -133,6 +135,7 @@ export default function AppHeader({
     ? null
     : profile?.full_name?.trim() || getAccountMetadataName(user);
   const greetingName = greetingSourceName?.split(/\s+/)[0] ?? null;
+  const homeGreetingKey = `${homeVisitId}:${user && !isAnonymousSession ? user.id : "guest"}`;
   const catalogueUpdatedDate = formatCataloguePublicationDate(cataloguePublicationKey);
   const homeNoticeBaseReady = Boolean(
     pathname === "/"
@@ -155,16 +158,18 @@ export default function AppHeader({
   const homeGreetingBaseReady = Boolean(
     pathname === "/"
     && isLaunchSplashFinished
+    && !authLoading
+    && (!user || isAnonymousSession || !profileLoading)
     && !isHiddenOnCheckDeals
     && !refreshStatus
     && !override,
   );
   const showWelcomeGreeting = Boolean(
     homeGreetingBaseReady
-    && homeGreetingDelayElapsedVisitId === homeVisitId
+    && homeGreetingDelayElapsedKey === homeGreetingKey
     && !isSearchActive
     && !isHomeSearchDocked
-    && welcomeGreetingDismissedVisitId !== homeVisitId,
+    && welcomeGreetingDismissedKey !== homeGreetingKey,
   );
 
   useEffect(() => {
@@ -179,19 +184,19 @@ export default function AppHeader({
 
   useEffect(() => {
     if (!homeGreetingBaseReady) {
-      setHomeGreetingDelayElapsedVisitId(null);
+      setHomeGreetingDelayElapsedKey(null);
       return;
     }
-    setHomeGreetingDelayElapsedVisitId(null);
-    const timer = window.setTimeout(() => setHomeGreetingDelayElapsedVisitId(homeVisitId), 500);
+    setHomeGreetingDelayElapsedKey(null);
+    const timer = window.setTimeout(() => setHomeGreetingDelayElapsedKey(homeGreetingKey), 500);
     return () => window.clearTimeout(timer);
-  }, [homeGreetingBaseReady, homeVisitId]);
+  }, [homeGreetingBaseReady, homeGreetingKey]);
 
   useEffect(() => {
     if (!showWelcomeGreeting) return;
-    const timer = window.setTimeout(() => setWelcomeGreetingDismissedVisitId(homeVisitId), 2_800);
+    const timer = window.setTimeout(() => setWelcomeGreetingDismissedKey(homeGreetingKey), 2_800);
     return () => window.clearTimeout(timer);
-  }, [homeVisitId, showWelcomeGreeting]);
+  }, [homeGreetingKey, showWelcomeGreeting]);
 
   const showNewDealsNotice = Boolean(
     homeNoticeVisible
@@ -219,6 +224,12 @@ export default function AppHeader({
       setHomeVisitId((current) => current + 1);
     }
   }, [pathname]);
+
+  useEffect(() => {
+    if (previousSignedInUserIdRef.current === signedInUserId) return;
+    previousSignedInUserIdRef.current = signedInUserId;
+    if (signedInUserId) setHomeVisitId((current) => current + 1);
+  }, [signedInUserId]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {
@@ -395,7 +406,7 @@ export default function AppHeader({
   const isHomeRoute = pathname === "/";
   const isDockedHomeHeader = isHomeRoute && isHomeSearchDocked;
   const homeNoticeAnimationKey = showWelcomeGreeting
-    ? `welcome:${homeVisitId}`
+    ? `welcome:${homeGreetingKey}`
     : showNewDealsNotice && digestBatchId && noticeScope
       ? `new-deals:${noticeScope}:${digestBatchId}`
       : null;
@@ -520,7 +531,7 @@ export default function AppHeader({
                     )}
                     {!showNewDealsNotice && showWelcomeGreeting && (
                       <motion.div
-                        key={`welcome:${homeVisitId}`}
+                        key={`welcome:${homeGreetingKey}`}
                         initial={shouldAnimateHomeNotice ? { opacity: 0, y: -8 } : false}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -3 }}

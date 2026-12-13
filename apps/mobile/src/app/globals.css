@@ -1373,7 +1373,20 @@ html[data-theme="dark"] .theme-loader-surface {
 
 .daily-games-mascot-eye-copy {
   transform-box: view-box;
-  animation: searchMascotBlink 5.8s ease-in-out infinite;
+  animation: dailyGamesMascotBlink 5s ease-in-out infinite;
+}
+
+@keyframes dailyGamesMascotBlink {
+  0%,
+  89%,
+  100% {
+    transform: scaleY(1);
+  }
+
+  91%,
+  93% {
+    transform: scaleY(0);
+  }
 }
 
 .daily-games-mascot-eye-copy--left {
@@ -1397,7 +1410,7 @@ html[data-theme="dark"] .theme-loader-surface {
 
   30%,
   42% {
-    transform: scaleY(0.06);
+    transform: scaleY(0);
   }
 
   60% {
