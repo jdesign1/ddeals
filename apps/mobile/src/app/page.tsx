@@ -308,7 +308,7 @@ function CheckDealsToolbar({
 
   return (
     <>
-      <div className={`px-5 pb-0 pt-4 ${surfaceClassName}`}>
+      <div className={`dd-home-section px-5 ${surfaceClassName}`}>
         <h2 className="dd-type-section text-stone-900">Standout specials</h2>
       </div>
       <div
@@ -1369,7 +1369,7 @@ export default function HomePage() {
     <>
       <div className="relative">
       <main
-          className={`flex flex-col gap-0 pb-6 transition-[background-color] duration-300 ease-out ${dealFilterTintClass || "bg-stone-100"} ${!loadingProducts && !error ? "check-deals-page-enter" : ""}`}
+          className={`flex flex-col gap-0 transition-[background-color] duration-300 ease-out ${dealFilterTintClass || "bg-stone-100"} ${!loadingProducts && !error ? "check-deals-page-enter" : ""}`}
         >
       {/* Start Home with the prominent search and quick-category choices.
           The live retailer summary follows immediately so deal content still
@@ -1435,7 +1435,7 @@ export default function HomePage() {
           )}
           {dealFilter === "all" && (canOpenDailyGames || dailyGamesPreparing) && (
             <section
-              className="flex flex-col gap-3 bg-stone-50 px-5 py-5"
+              className="dd-home-section flex flex-col gap-3 bg-stone-50 px-5"
               aria-labelledby="home-detective-test-title"
             >
               <h2 id="home-detective-test-title" className="dd-type-section text-stone-900">
@@ -1645,7 +1645,7 @@ export default function HomePage() {
                 dodgyDeals={dealVerdictSummary.dodgyDeals}
                 onOpenFilter={handleDealVerdictSelect}
               />
-              <div className="px-5 pb-2 pt-4">
+              <div className="dd-home-section px-5">
                 <button
                   type="button"
                   onClick={() => openSearchForFilter("all", { focus: false })}
@@ -1668,7 +1668,7 @@ export default function HomePage() {
         </>
       )}
       {!isSearchActive && !authLoading && (!user || isAnonymousSession) && (
-        <div className="px-4 pb-8 pt-2">
+        <div className="dd-home-section px-4">
           <LoggedOutAccountCard onClick={() => openAuthSheet()} showNotificationDot={false} bordered showChevron />
         </div>
       )}
@@ -1702,7 +1702,7 @@ export default function HomePage() {
 /** Keep the Check Deals structure visible while the full search catalogue is prepared. */
 function HomeCatalogueSkeleton() {
   return (
-    <div className="space-y-5 px-5 pb-2" role="status" aria-busy="true" aria-label="Loading today’s deals">
+    <div className="dd-home-section space-y-5 px-5" role="status" aria-busy="true" aria-label="Loading today’s deals">
       <div className="rounded-3xl border-2 border-stone-200 bg-white p-5" aria-hidden="true">
         <div className="flex items-center justify-between gap-3">
           <div className="dd-skeleton-shimmer h-6 w-48 rounded" />
@@ -1727,7 +1727,7 @@ function HomeCatalogueSkeleton() {
         <div className="dd-skeleton-shimmer h-10 w-24 shrink-0 rounded-full" />
         <div className="dd-skeleton-shimmer h-10 w-20 shrink-0 rounded-full" />
       </div>
-      <section className="space-y-3" aria-hidden="true">
+      <section className="dd-home-section space-y-3" aria-hidden="true">
         <div className="dd-skeleton-shimmer h-6 w-40 rounded" />
         <div className="flex gap-3 overflow-hidden">
           {[0, 1].map((index) => (
@@ -1818,7 +1818,7 @@ function TrendingSection({
     [sorted, visibleCount],
   );
   return (
-    <section className="flex flex-col gap-4 px-5">
+    <section className="dd-home-section flex flex-col gap-4 px-5">
       <DealFilterSummary filter={filter} />
       {deals.length === 0 && categoryFilter.length === 0 ? (
         <EmptyState illustration={noResultsIllustration}>{sectionCopy.empty}</EmptyState>
@@ -1968,7 +1968,7 @@ function MyListSection({
   if (error) return <ErrorState message="Couldn't check your lists." detail={error} onRetry={onRetry} />;
 
   return (
-    <section className="flex flex-col gap-4 px-5">
+    <section className="dd-home-section flex flex-col gap-4 px-5">
       {sorted.length > 0 && (
         <div className="space-y-1 pb-1 text-center">
           <h3 className="dd-type-section text-stone-900">Current specials in your lists</h3>

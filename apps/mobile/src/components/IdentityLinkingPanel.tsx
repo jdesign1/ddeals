@@ -110,7 +110,7 @@ export default function IdentityLinkingPanel() {
                 onClick={() => void handleLinkApple()}
                 disabled={isBusy}
                 aria-busy={isBusy}
-                className="shrink-0 rounded-full bg-stone-900 px-3 py-2 text-[12px] font-bold text-white transition-colors hover:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="dd-btn dd-btn-primary dd-btn-compact shrink-0 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isBusy && <ButtonSpinner className="h-3.5 w-3.5" />}
                 Link Apple

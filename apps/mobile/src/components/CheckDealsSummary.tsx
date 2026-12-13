@@ -97,7 +97,7 @@ function CheckDealsSummary({
   const visibleCounts = isAnimating ? animatedCounts : counts;
 
   return (
-    <section className="bg-white py-5" aria-labelledby="current-specials-title">
+    <section className="dd-home-section bg-white" aria-labelledby="current-specials-title">
       <div className="mx-5">
         <div className="flex items-start">
           <div className="flex min-w-0 flex-col items-start gap-1.5">

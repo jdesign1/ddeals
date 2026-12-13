@@ -1984,6 +1984,7 @@ html[data-theme="dark"] .theme-loader-surface {
   --dd-btn-success-text: oklch(26% 0.1 145);
   --dd-btn-outline-border: oklch(16% 0.01 90);
   --dd-btn-ghost-text: oklch(42% 0.02 90);
+  --dd-home-section-space: 1.75rem;
 
   --dd-nav-inactive: #57534e;
   --dd-chart-grid: #e7e5e4;
@@ -2067,16 +2068,26 @@ html[data-theme="dark"] .theme-loader-surface {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
   border-radius: 9999px;
   font-family: var(--font-sans);
   font-weight: 700;
   font-size: 16px;
   line-height: 1;
-  transition: filter 0.15s ease, background-color 0.15s ease;
+  transition: color 0.15s ease, filter 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+.dd-btn:focus-visible {
+  outline: 2px solid var(--color-ink-600);
+  outline-offset: 2px;
 }
 .dd-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.dd-btn.dd-btn-compact {
+  padding: 8px 12px;
+  font-size: 13px;
 }
 .dd-btn-primary {
   padding: 16px 28px;
@@ -2148,6 +2159,12 @@ html[data-theme="dark"] .theme-loader-surface {
 }
 .dd-btn-outline-alert:hover:not(:disabled) {
   background: var(--color-alert-50);
+}
+
+/* Home sections use one vertical rhythm so every heading has equal space
+   above it and every section has the same breathing room after its content. */
+.dd-home-section {
+  padding-block: var(--dd-home-section-space);
 }
 
 /* Safe-area padding/offset, as plain CSS instead of Tailwind arbitrary-value
@@ -2832,16 +2849,6 @@ body:has(.dd-bottom-sheet:not(.dd-bottom-sheet-layer .dd-bottom-sheet)) .app-bot
 }
 [data-theme="dark"] .dd-btn-outline-muted:hover:not(:disabled) {
   background: rgb(217 208 195 / 0.08);
-}
-
-/* A few older sheets still use their compact, pre-primitive CTA markup. Bring
-   those buttons into the same light-fill/dark-ink treatment. */
-[data-theme="dark"] .dd-sheet-cta {
-  background-color: #f5f1e8;
-  color: #171513;
-}
-[data-theme="dark"] .dd-sheet-cta:hover {
-  background-color: #eee8de;
 }
 
 /* Auth and logout sheets used to show a lighter title strip/handle than the
