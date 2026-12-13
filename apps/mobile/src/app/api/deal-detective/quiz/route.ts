@@ -1,6 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { buildCatalogueArtifact, buildMatchIndex, fetchCataloguePublicationInfo, isVerifiedLiveSpecial, normalizeStoreKey, parseCatalogueArtifact, resolvePublishedDealAssessment, STORE_DISPLAY_FALLBACK, titleCase, validateCurrentDeal, type CatalogueArtifact, type CurrentDeal, type ProductCard } from "@dodgey-deals/shared";
-import { getCommunityDetectiveRank } from "@/lib/community-reputation";
 import { getAuthenticatedAccount, requireAccountsAdmin } from "@/lib/accounts-server";
 import { supabaseConfig } from "@/lib/config";
 import { newZealandGameDate } from "@/lib/daily-game-date";
@@ -198,20 +197,6 @@ async function getCurrentCatalogue(): Promise<CatalogueArtifact> {
   return catalogueLoad;
 }
 
-async function getCommunityTipStats(accounts: ReturnType<typeof requireAccountsAdmin>, userId: string) {
-  const { data, error } = await accounts
-    .from("community_price_notes")
-    .select("helpful_count")
-    .eq("author_id", userId)
-    .eq("status", "approved")
-    .not("published_at", "is", null);
-  if (error) throw error;
-  return {
-    tipsShared: data?.length ?? 0,
-    helpfulReceived: (data ?? []).reduce((total, note) => total + Math.max(0, Number(note.helpful_count ?? 0)), 0),
-  };
-}
-
 function validateCurrentPair(artifact: CatalogueArtifact, leftDealKey: unknown, rightDealKey: unknown) {
   const left = findCurrentDeal(artifact, leftDealKey);
   const right = findCurrentDeal(artifact, rightDealKey);
@@ -221,6 +206,51 @@ function validateCurrentPair(artifact: CatalogueArtifact, leftDealKey: unknown, 
     right,
     correctSide: (left.kind === "real" ? "left" : "right") as QuizSide,
   };
+}
+
+async function validateTargetedShowdownPair(
+  leftDealKey: unknown,
+  rightDealKey: unknown,
+  leftSource: DealSourceKey,
+  rightSource: DealSourceKey,
+) {
+  const leftKey = parseDealKey(leftDealKey);
+  const rightKey = parseDealKey(rightDealKey);
+  if (!leftKey || !rightKey || leftKey.productId !== rightKey.productId || leftKey.storeKey === rightKey.storeKey) return null;
+
+  const [leftValidation, rightValidation, matchIndex] = await Promise.all([
+    validateCurrentDeal(supabaseConfig, leftSource.productId, leftSource.storeId, { forceRefresh: true }),
+    validateCurrentDeal(supabaseConfig, rightSource.productId, rightSource.storeId, { forceRefresh: true }),
+    buildMatchIndex(supabaseConfig, [leftSource.productId, rightSource.productId, leftKey.productId]),
+  ]);
+  const leftRow = leftValidation.row;
+  const rightRow = rightValidation.row;
+  if (!leftRow || !rightRow) return null;
+  if (
+    !leftRow.specials_verified_at
+    || !rightRow.specials_verified_at
+    || !isVerifiedLiveSpecial({ price: leftRow.sale_price, is_special: true }, leftRow)
+    || !isVerifiedLiveSpecial({ price: rightRow.sale_price, is_special: true }, rightRow)
+    || !Number.isFinite(leftRow.sale_price)
+    || !Number.isFinite(rightRow.sale_price)
+    || leftRow.sale_price <= 0
+    || rightRow.sale_price <= 0
+  ) return null;
+
+  const leftStoreName = leftRow.store_name || STORE_DISPLAY_FALLBACK[leftRow.store_id] || titleCase(leftRow.store_id);
+  const rightStoreName = rightRow.store_name || STORE_DISPLAY_FALLBACK[rightRow.store_id] || titleCase(rightRow.store_id);
+  const canonicalProductId = matchIndex.find(leftSource.productId);
+  if (
+    canonicalProductId !== matchIndex.find(rightSource.productId)
+    || canonicalProductId !== matchIndex.find(leftKey.productId)
+    || normalizeStoreKey(leftRow.store_id) !== normalizeStoreKey(leftSource.storeId)
+    || normalizeStoreKey(rightRow.store_id) !== normalizeStoreKey(rightSource.storeId)
+    || normalizeStoreKey(leftStoreName) !== leftKey.storeKey
+    || normalizeStoreKey(rightStoreName) !== rightKey.storeKey
+    || Math.abs(leftRow.sale_price - rightRow.sale_price) < 0.005
+  ) return null;
+
+  return { correctSide: (leftRow.sale_price < rightRow.sale_price ? "left" : "right") as QuizSide };
 }
 
 async function validateTargetedCurrentPair(
@@ -332,14 +362,16 @@ export async function GET(request: Request): Promise<Response> {
 
     let publicationKey: string;
     let pair: ReturnType<typeof validateShowdownPair> | Awaited<ReturnType<typeof validateTargetedCurrentPair>> | ReturnType<typeof validateCurrentPair>;
-    if (gameType === "deal-detective" && leftSource && rightSource) {
+    if ((gameType === "deal-detective" || gameType === "supermarket-showdown") && leftSource && rightSource) {
       const publicationStartedAt = performance.now();
       const publication = await fetchCataloguePublicationInfo(supabaseConfig);
       timings.publication = performance.now() - publicationStartedAt;
       if (publication.sourceUpdatedAt !== null) {
         publicationKey = String(publication.sourceUpdatedAt);
         const validationStartedAt = performance.now();
-        pair = await validateTargetedCurrentPair(leftDealKey, rightDealKey, leftSource, rightSource);
+        pair = gameType === "supermarket-showdown"
+          ? await validateTargetedShowdownPair(leftDealKey, rightDealKey, leftSource, rightSource)
+          : await validateTargetedCurrentPair(leftDealKey, rightDealKey, leftSource, rightSource);
         timings.targetedValidation = performance.now() - validationStartedAt;
       } else {
         const catalogueStartedAt = performance.now();
@@ -347,7 +379,9 @@ export async function GET(request: Request): Promise<Response> {
         timings.catalogueFallback = performance.now() - catalogueStartedAt;
         if (artifact.sourceUpdatedAt === null) return jsonError("The current case is not ready yet. Please try again.", 503);
         publicationKey = String(artifact.sourceUpdatedAt);
-        pair = validateCurrentPair(artifact, leftDealKey, rightDealKey);
+        pair = gameType === "supermarket-showdown"
+          ? validateShowdownPair(artifact, leftDealKey, rightDealKey)
+          : validateCurrentPair(artifact, leftDealKey, rightDealKey);
       }
     } else {
       const catalogueStartedAt = performance.now();
@@ -407,6 +441,8 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const startedAt = performance.now();
+  const timings: Record<string, number> = {};
   const rawBody = await request.text();
   if (new TextEncoder().encode(rawBody).byteLength > MAX_REQUEST_BYTES) {
     return jsonError("That case could not be scored.", 413);
@@ -440,7 +476,9 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    const authStartedAt = performance.now();
     const account = await getAuthenticatedAccount(token);
+    timings.auth = performance.now() - authStartedAt;
     if (!account || account.is_anonymous) return jsonError("Sign in to save your Deal Detective score.", 401);
 
     const challenge = readChallengeToken(challengeToken);
@@ -452,7 +490,9 @@ export async function POST(request: Request): Promise<Response> {
     // The signed, short-lived challenge already fixed the validated pair and
     // answer. A small publication check is enough to reject changed cases;
     // rebuilding the whole catalogue here made every choice wait for it again.
+    const publicationStartedAt = performance.now();
     const publication = await fetchCataloguePublicationInfo(supabaseConfig);
+    timings.publicationCheck = performance.now() - publicationStartedAt;
     // A published marker is the normal fast path. Older or temporarily
     // unavailable markers can still leave a valid catalogue row timestamp,
     // so retain the previous full-catalogue validation as a fallback.
@@ -471,10 +511,7 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError("This game has updated. Please reopen it.", 409);
     }
     const accounts = requireAccountsAdmin();
-    const communityStatsPromise = getCommunityTipStats(accounts, account.id).catch(() => ({
-      tipsShared: 0,
-      helpfulReceived: 0,
-    }));
+    const scoreStartedAt = performance.now();
     let { data, error } = await accounts.rpc("record_deal_detective_daily_attempt", {
       p_user_id: account.id,
       p_game_date: challenge.gameDate,
@@ -502,17 +539,26 @@ export async function POST(request: Request): Promise<Response> {
       }));
     }
     if (error) throw error;
+    timings.scoreWrite = performance.now() - scoreStartedAt;
 
     const result = Array.isArray(data) ? data[0] : data;
     if (!result || typeof result.is_correct !== "boolean") throw new Error("Quiz result was not returned");
 
     const quizCorrect = Math.max(0, Number(result.quiz_correct ?? 0));
     const quizAttempts = Math.max(0, Number(result.quiz_attempts ?? 0));
-    // Scoring has already committed; optional rank enrichment must not make
-    // the client treat a saved daily attempt as an unconsumed game.
-    const communityStats = await communityStatsPromise;
-    const detectiveRank = getCommunityDetectiveRank(communityStats.tipsShared, communityStats.helpfulReceived, quizCorrect);
-
+    const totalMs = performance.now() - startedAt;
+    const serverTiming = [
+      ...Object.entries(timings).map(([name, duration]) => `${name};dur=${duration.toFixed(1)}`),
+      `total;dur=${totalMs.toFixed(1)}`,
+    ].join(", ");
+    console.info(JSON.stringify({
+      level: "info",
+      message: "daily game answer saved",
+      route: "/api/deal-detective/quiz",
+      gameType: challenge.gameType,
+      totalMs: Number(totalMs.toFixed(1)),
+      stages: Object.fromEntries(Object.entries(timings).map(([name, duration]) => [name, Number(duration.toFixed(1))])),
+    }));
     return Response.json({
       ok: true,
       already_recorded: result.already_recorded === true,
@@ -520,14 +566,20 @@ export async function POST(request: Request): Promise<Response> {
       points_awarded: Math.max(0, Number(result.points_awarded ?? 0)),
       quiz_correct: quizCorrect,
       quiz_attempts: quizAttempts,
-      detective_rank: detectiveRank.label,
-    }, { headers: NO_STORE_HEADERS });
+    }, { headers: { ...NO_STORE_HEADERS, "Server-Timing": serverTiming } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
+    console.error(JSON.stringify({
+      level: "error",
+      message: "daily game answer save failed",
+      route: "/api/deal-detective/quiz",
+      durationMs: Number((performance.now() - startedAt).toFixed(1)),
+      stages: Object.fromEntries(Object.entries(timings).map(([name, duration]) => [name, Number(duration.toFixed(1))])),
+      error: message || "Unknown error",
+    }));
     if (/deal_detective_daily_completions|record_deal_detective_daily_attempt|deal_detective_quiz_attempts|record_deal_detective_quiz_attempt|not configured|PGRST202|42P01/i.test(message)) {
       return jsonError("The Deal Detective case is unavailable right now. Please try again later.", 503);
     }
-    console.error("Deal Detective quiz request failed.", message || "Unknown error");
     return jsonError("We couldn't save your Deal Detective score right now.", 503);
   }
 }

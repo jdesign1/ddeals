@@ -22,7 +22,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const CASE_POOL_SIZE = 32;
-const CASE_POOL_TTL_MS = 60_000;
+// Pools are immutable for a publication key; retain warm results long enough
+// to avoid rebuilding the same small case set for each app launch.
+const CASE_POOL_TTL_MS = 5 * 60_000;
 const DAILY_GAME_ROW_SELECT = [
   "product_id", "store_id", "product_name", "brand", "category", "store_name",
   "sale_price", "normal_price", "saving_pct", "inflate_pct", "sale_unit_price",
@@ -204,8 +206,8 @@ function successHeaders(isExactPublication: boolean): Record<string, string> {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": isExactPublication ? "public, max-age=60" : "no-store",
     ...(isExactPublication ? {
-      "CDN-Cache-Control": "public, s-maxage=30, must-revalidate",
-      "Vercel-CDN-Cache-Control": "public, s-maxage=30, must-revalidate",
+      "CDN-Cache-Control": "public, s-maxage=300, must-revalidate",
+      "Vercel-CDN-Cache-Control": "public, s-maxage=300, must-revalidate",
       "Vercel-Cache-Tag": "catalogue,deal-detective",
     } : {}),
     "X-Content-Type-Options": "nosniff",

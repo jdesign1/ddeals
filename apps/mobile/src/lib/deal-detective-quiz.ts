@@ -78,7 +78,17 @@ export interface DealDetectiveQuizResult {
   points_awarded: number;
   quiz_correct: number;
   quiz_attempts: number;
-  detective_rank: string;
+  detective_rank?: string;
+}
+
+export class DailyGameRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "DailyGameRequestError";
+    this.status = status;
+  }
 }
 
 export type { DealDetectiveQuizChallenge } from "./daily-game-challenge.ts";
@@ -170,22 +180,23 @@ export async function loadDealDetectiveQuizCasePool(
   signal?: AbortSignal,
 ): Promise<DealDetectiveQuizCasePool> {
   let currentPublicationKey = publicationKey;
-  try {
-    const versionResponse = await fetch("/api/catalogue/version.json", { cache: "no-store", signal });
-    if (versionResponse.ok) {
-      const version = await versionResponse.json().catch(() => null) as { sourceUpdatedAt?: unknown } | null;
-      if (typeof version?.sourceUpdatedAt === "number" && Number.isFinite(version.sourceUpdatedAt)) {
-        const latestKey = String(version.sourceUpdatedAt);
-        const currentMarker = Number(currentPublicationKey);
-        currentPublicationKey = !currentPublicationKey || !Number.isFinite(currentMarker) || version.sourceUpdatedAt >= currentMarker
-          ? latestKey
-          : currentPublicationKey;
-      }
+  // Start the cheap version marker while the pool endpoint builds or fetches
+  // today's cases. The pool endpoint also checks its publication and recovers
+  // from a stale key; comparing both responses below preserves that guard.
+  const versionPromise = (async () => {
+    try {
+      const response = await fetch("/api/catalogue/version.json", { cache: "no-store", signal });
+      if (!response.ok) return null;
+      const version = await response.json().catch(() => null) as { sourceUpdatedAt?: unknown } | null;
+      return typeof version?.sourceUpdatedAt === "number" && Number.isFinite(version.sourceUpdatedAt)
+        ? version.sourceUpdatedAt
+        : null;
+    } catch {
+      // The versioned case endpoint can still recover when this lightweight
+      // marker request is unavailable; the current catalogue key is fallback.
+      return null;
     }
-  } catch {
-    // The versioned case endpoint can still recover when this lightweight
-    // marker request is unavailable; the current catalogue key is the fallback.
-  }
+  })();
 
   const load = async (requestedKey: string | null): Promise<{
     publicationKey?: unknown;
@@ -212,10 +223,27 @@ export async function loadDealDetectiveQuizCasePool(
     if (!response.ok) throw new Error(typeof payload?.error === "string" ? payload.error : "Today’s game is unavailable.");
     return payload;
   };
-  const payload = await load(currentPublicationKey) as {
+  let payload = await load(currentPublicationKey) as {
     publicationKey?: unknown;
     cases?: unknown;
   } | null;
+  const latestSourceUpdatedAt = await versionPromise;
+  if (latestSourceUpdatedAt !== null) {
+    const latestKey = String(latestSourceUpdatedAt);
+    const currentMarker = Number(currentPublicationKey);
+    currentPublicationKey = !currentPublicationKey || !Number.isFinite(currentMarker) || latestSourceUpdatedAt >= currentMarker
+      ? latestKey
+      : currentPublicationKey;
+    const loadedMarker = Number(payload?.publicationKey);
+    const requestedMarker = Number(currentPublicationKey);
+    if (
+      typeof payload?.publicationKey === "string"
+      && payload.publicationKey !== currentPublicationKey
+      && (!Number.isFinite(loadedMarker) || !Number.isFinite(requestedMarker) || loadedMarker < requestedMarker)
+    ) {
+      payload = await load(currentPublicationKey) as typeof payload;
+    }
+  }
   if (
     !payload
     || typeof payload.publicationKey !== "string"
@@ -362,6 +390,21 @@ export function dealDetectiveQuizQuery(quizCase: DealDetectiveQuizCase): string 
     const side = index === 0 ? "left" : "right";
     if (deal.sourceProductId) params.set(`${side}SourceProductId`, deal.sourceProductId);
     if (deal.sourceStoreId) params.set(`${side}SourceStoreId`, deal.sourceStoreId);
+  }
+  return params.toString();
+}
+
+export function supermarketShowdownQuizQuery(showdownCase: SupermarketShowdownCase): string {
+  const params = new URLSearchParams({
+    leftDealKey: showdownCase.leftDealKey,
+    rightDealKey: showdownCase.rightDealKey,
+    gameType: "supermarket-showdown",
+  });
+  for (const [side, deal] of [["left", showdownCase.leftDeal], ["right", showdownCase.rightDeal]] as const) {
+    if (deal.sourceProductId && deal.sourceStoreId) {
+      params.set(`${side}SourceProductId`, deal.sourceProductId);
+      params.set(`${side}SourceStoreId`, deal.sourceStoreId);
+    }
   }
   return params.toString();
 }
@@ -517,7 +560,7 @@ export async function issueDealDetectiveChallenge(
     signal,
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
-  if (!response.ok) throw new Error(payload?.error ?? "That case is no longer available.");
+  if (!response.ok) throw new DailyGameRequestError(payload?.error ?? "That case is no longer available.", response.status);
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20 || typeof payload.expires_at !== "number") {
     throw new Error("We couldn't confirm that case. Please try again.");
   }
@@ -531,18 +574,14 @@ export async function issueSupermarketShowdownChallenge(
   accessToken: string | null = null,
   signal?: AbortSignal,
 ): Promise<DealDetectiveQuizChallenge> {
-  const params = new URLSearchParams({
-    leftDealKey: showdownCase.leftDealKey,
-    rightDealKey: showdownCase.rightDealKey,
-    gameType: "supermarket-showdown",
-  });
-  const response = await fetch(`/api/deal-detective/quiz?${params.toString()}`, {
+  const query = supermarketShowdownQuizQuery(showdownCase);
+  const response = await fetch(`/api/deal-detective/quiz?${query}`, {
     cache: "no-store",
     headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
     signal,
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizChallenge> & { error?: string; correct_side?: DealDetectiveQuizSide } | null;
-  if (!response.ok) throw new Error(payload?.error ?? "That supermarket comparison is no longer available.");
+  if (!response.ok) throw new DailyGameRequestError(payload?.error ?? "That supermarket comparison is no longer available.", response.status);
   if (typeof payload?.challenge_token !== "string" || payload.challenge_token.length < 20 || typeof payload.expires_at !== "number") {
     throw new Error("We couldn’t confirm that comparison. Please try again.");
   }
@@ -572,13 +611,12 @@ export async function submitDealDetectiveQuiz(
     signal,
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizResult> & { error?: string } | null;
-  if (!response.ok) throw new Error(payload?.error ?? "We couldn't save your Deal Detective score right now.");
+  if (!response.ok) throw new DailyGameRequestError(payload?.error ?? "We couldn't save your Deal Detective score right now.", response.status);
   if (
     typeof payload?.correct !== "boolean"
     || typeof payload.points_awarded !== "number"
     || typeof payload.quiz_correct !== "number"
     || typeof payload.quiz_attempts !== "number"
-    || typeof payload.detective_rank !== "string"
   ) throw new Error("We couldn't confirm your Deal Detective score.");
   return {
     already_recorded: payload.already_recorded === true,
@@ -586,7 +624,7 @@ export async function submitDealDetectiveQuiz(
     points_awarded: payload.points_awarded,
     quiz_correct: payload.quiz_correct,
     quiz_attempts: payload.quiz_attempts,
-    detective_rank: payload.detective_rank,
+    ...(typeof payload.detective_rank === "string" ? { detective_rank: payload.detective_rank } : {}),
   };
 }
 
@@ -610,13 +648,12 @@ export async function submitSupermarketShowdown(
     signal,
   });
   const payload = await response.json().catch(() => null) as Partial<DealDetectiveQuizResult> & { error?: string } | null;
-  if (!response.ok) throw new Error(payload?.error ?? "We couldn’t save your Showdown score right now.");
+  if (!response.ok) throw new DailyGameRequestError(payload?.error ?? "We couldn’t save your Showdown score right now.", response.status);
   if (
     typeof payload?.correct !== "boolean"
     || typeof payload.points_awarded !== "number"
     || typeof payload.quiz_correct !== "number"
     || typeof payload.quiz_attempts !== "number"
-    || typeof payload.detective_rank !== "string"
   ) throw new Error("We couldn’t confirm your Showdown result.");
   return {
     already_recorded: payload.already_recorded === true,
@@ -624,7 +661,7 @@ export async function submitSupermarketShowdown(
     points_awarded: payload.points_awarded,
     quiz_correct: payload.quiz_correct,
     quiz_attempts: payload.quiz_attempts,
-    detective_rank: payload.detective_rank,
+    ...(typeof payload.detective_rank === "string" ? { detective_rank: payload.detective_rank } : {}),
   };
 }
 

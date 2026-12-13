@@ -15,7 +15,7 @@ import {
   filterRecentlyVerifiedSpecials,
 } from "@dodgey-deals/shared";
 import { supabaseConfig } from "./config";
-import { publishCatalogueUpdate, subscribeToCatalogueUpdates } from "./catalogue-refresh";
+import { CATALOGUE_REVALIDATE_REQUEST_EVENT, publishCatalogueUpdate, subscribeToCatalogueUpdates } from "./catalogue-refresh";
 import type { DealFilter } from "./deal-filters";
 import type { CheckDealsSortBy } from "./deal-sorting";
 
@@ -568,9 +568,11 @@ export function SearchProvider({ children }: { children: ReactNode }) {
     // A browser back/forward-cache restore can emit `pageshow` without the
     // visibility sequence, so treat it as another cheap freshness checkpoint.
     const handlePageShow = () => scheduleRevalidate();
+    const handleRequestedRevalidation = () => scheduleRevalidate();
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener(CATALOGUE_REVALIDATE_REQUEST_EVENT, handleRequestedRevalidation);
     if (catalogueLoadSucceededRef.current && !catalogueLoadInFlightRef.current) scheduleRevalidate();
     if (nativePlatform) {
       // WKWebView can keep the document alive across iOS app opens without a
@@ -587,6 +589,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener(CATALOGUE_REVALIDATE_REQUEST_EVENT, handleRequestedRevalidation);
       if (checkpointTimer !== null) window.clearTimeout(checkpointTimer);
       void nativeAppHandle?.remove();
     };

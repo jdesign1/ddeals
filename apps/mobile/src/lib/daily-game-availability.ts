@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { forgetVerifiedDailyGameChallenge, isQuizChallengeFresh, readVerifiedDailyGameChallenge, rememberVerifiedDailyGameChallenge } from "./daily-game-challenge";
+import { requestCatalogueRevalidation } from "./catalogue-refresh";
 
 export const DAILY_GAME_UNAVAILABLE_EVENT = "dd-daily-game-unavailable";
 export const DAILY_GAME_CASE_POOL_REFRESH_EVENT = "dd-daily-game-case-pool-refresh";
@@ -29,8 +30,12 @@ export function recheckDailyGameAvailability(query: string) {
   window.dispatchEvent(new CustomEvent(DAILY_GAME_RECHECK_EVENT, { detail: query }));
 }
 
-function requestCasePoolRefresh() {
+export function requestDailyGameCasePoolRefresh() {
   window.dispatchEvent(new Event(DAILY_GAME_CASE_POOL_REFRESH_EVENT));
+}
+
+export function requestDailyGameCatalogueRefresh() {
+  requestCatalogueRevalidation();
 }
 
 /** Only advertise a case after the server validates this exact pair and answer. */
@@ -115,13 +120,13 @@ export function useDailyGameAvailability(query: string | null, expectedSide: str
             }
           }
           const message = typeof data?.error === "string" ? data.error.toLowerCase() : "";
-          if (gameType === "deal-detective" && response.status === 409 && message.includes("game has updated")) {
-            // Keep the same query retrying, but re-fetch the case pool only
-            // once per CDN window so a stale version marker can expire without
-            // creating a refresh request on every backoff attempt.
+          if (response.status === 409 && message.includes("game has updated")) {
+            // Keep the same query retrying, but refresh the data source only
+            // once per CDN window while the updated publication propagates.
             if (Date.now() - lastCasePoolRefreshAt >= 30_000) {
               lastCasePoolRefreshAt = Date.now();
-              requestCasePoolRefresh();
+              if (gameType === "deal-detective") requestDailyGameCasePoolRefresh();
+              else requestDailyGameCatalogueRefresh();
             }
             retry();
             return;

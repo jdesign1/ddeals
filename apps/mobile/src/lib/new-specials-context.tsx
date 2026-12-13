@@ -11,6 +11,7 @@ import {
   dealDetectiveQuizQuery,
   buildDealDetectiveQuizCase,
   buildSupermarketShowdownCase,
+  supermarketShowdownQuizQuery,
   dealDetectivePairKey,
   clearStoredDealDetectiveCase,
   clearStoredDealDetectivePlayedState,
@@ -785,7 +786,7 @@ export function NewSpecialsProvider({ children }: { children: ReactNode }) {
     ? dealDetectiveQuizQuery(candidateCase)
     : null;
   const showdownQuery = dailyGameValidationReady && !completedDailyGameTypes.has("supermarket-showdown") && showdownCase
-    ? new URLSearchParams({ leftDealKey: showdownCase.leftDealKey, rightDealKey: showdownCase.rightDealKey, gameType: "supermarket-showdown" }).toString()
+    ? supermarketShowdownQuizQuery(showdownCase)
     : null;
   const availabilityScope = JSON.stringify([scope, dailyGameDate, cataloguePublicationKey]);
   const gameAccessToken = isAnonymousSession ? null : detectiveAccessToken;
