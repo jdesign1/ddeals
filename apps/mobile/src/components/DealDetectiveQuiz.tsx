@@ -369,7 +369,7 @@ function DealDetectiveQuizContent({
         inert={!isMascotImageReady ? true : undefined}
         className="relative flex min-h-full flex-1 flex-col"
       >
-      {!onboardingMode && correct && answered && <DealDetectiveConfetti key={selectedSide} />}
+      {correct && answered && <DealDetectiveConfetti key={selectedSide} />}
 
       {showBackButton && (
         <div className="pointer-events-none sticky top-0 z-40 h-0">

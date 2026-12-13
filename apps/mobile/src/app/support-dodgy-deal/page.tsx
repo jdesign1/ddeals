@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, HandHeart, Heart, LoaderCircle } from "lucide-react";
+import { CheckCircle2, HandHeart, LoaderCircle } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import ButtonSpinner from "@/components/ButtonSpinner";
 import { useAuthStatus } from "@/lib/auth-context";
@@ -223,17 +223,15 @@ export default function SupportDodgyDealPage() {
         </section>
       ) : (
         <section className="rounded-[2rem] border border-stone-200 bg-white p-5" aria-labelledby="support-options-title">
-          <div className="flex items-center gap-2">
-            <Heart className="h-5 w-5 text-fair-700" aria-hidden="true" />
-            <h1 id="support-options-title" className="dd-type-section text-stone-900">Donate a one off tip to help us keep working</h1>
-          </div>
+          <h1 id="support-options-title" className="dd-type-section text-stone-900">Donate a one off tip to help us keep working</h1>
           <p className="mt-2 dd-type-secondary text-stone-600">
             Your donation helps us keep up with running costs and improvements we make to Dodgy Deal.
           </p>
 
           {loading ? (
-            <div className="mt-5 flex min-h-32 items-center justify-center" role="status" aria-label="Loading Apple support options">
-              <LoaderCircle className="h-6 w-6 animate-spin text-stone-500 motion-reduce:animate-none" aria-hidden="true" />
+            <div className="mt-5 flex min-h-32 flex-col items-center justify-center gap-2" role="status" aria-label="Loading tip options">
+              <LoaderCircle className="h-8 w-8 animate-spin text-fair-700 motion-reduce:animate-none" aria-hidden="true" />
+              <span className="dd-type-secondary text-stone-600">Loading tip options…</span>
             </div>
           ) : !nativeAvailable ? (
             <p className="mt-5 rounded-xl bg-stone-50 px-4 py-4 dd-type-secondary text-stone-600">
