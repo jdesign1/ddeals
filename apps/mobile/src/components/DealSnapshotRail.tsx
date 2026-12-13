@@ -76,6 +76,7 @@ function DealSnapshotRail({
   latestPublishedAt,
   onSeeAll,
   onSeeMore,
+  compactTopSpacing = false,
 }: {
   kind: DealSnapshotKind;
   deals: FlatDeal[];
@@ -86,6 +87,7 @@ function DealSnapshotRail({
   latestPublishedAt: string | null;
   onSeeAll: () => void;
   onSeeMore: () => void;
+  compactTopSpacing?: boolean;
 }) {
   const isSavings = kind === "savings";
   const title = isSavings ? "Top Savers" : "Dodgiest Deals";
@@ -207,7 +209,7 @@ function DealSnapshotRail({
   if (!hasRenderableDeals) return null;
 
   return (
-    <section className="dd-home-section flex flex-col gap-4 px-5" aria-labelledby={`${kind}-snapshot-title`}>
+    <section className={`dd-home-section flex flex-col gap-4 px-5 ${compactTopSpacing ? "dd-home-section-compact-top" : ""}`} aria-labelledby={`${kind}-snapshot-title`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">

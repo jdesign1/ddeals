@@ -308,7 +308,7 @@ function CheckDealsToolbar({
 
   return (
     <>
-      <div className={`dd-home-section px-5 ${surfaceClassName}`}>
+      <div className={`dd-home-section dd-home-section-compact-bottom px-5 ${surfaceClassName}`}>
         <h2 className="dd-type-section text-stone-900">Standout specials</h2>
       </div>
       <div
@@ -1602,6 +1602,7 @@ export default function HomePage() {
                       selectedCategories={topDealsCategories}
                       refreshKey={selectedStores.join(",")}
                       showingNewOnly={newForYouFilterActive}
+                      compactTopSpacing
                       updatedText={updatedText}
                       latestPublishedAt={newForYouFilterActive
                         ? snapshotDealGroups.railLatestPublishedAt.newSavings

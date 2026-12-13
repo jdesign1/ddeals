@@ -2167,6 +2167,16 @@ html[data-theme="dark"] .theme-loader-surface {
   padding-block: var(--dd-home-section-space);
 }
 
+/* Keep the Standout specials controls and the first Top Savers belt close
+   together while preserving normal spacing above the section title. */
+.dd-home-section-compact-top {
+  padding-top: 0.5rem;
+}
+
+.dd-home-section-compact-bottom {
+  padding-bottom: 0.5rem;
+}
+
 /* Safe-area padding/offset, as plain CSS instead of Tailwind arbitrary-value
    brackets (2026-08-14 build fix). The calc()-plus-safe-area-inset
    padding-bottom and bottom-offset classes they replace were reliably
