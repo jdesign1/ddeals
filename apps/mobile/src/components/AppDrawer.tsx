@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Bell, Gamepad2, Heart, LoaderCircle, X } from "lucide-react";
@@ -9,12 +9,10 @@ import LoggedOutAccountCard from "@/components/LoggedOutAccountCard";
 import { getAccountDisplayName } from "@/lib/account-display";
 import { useAuthActions, useAuthStatus } from "@/lib/auth-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
-import { useNotificationsData } from "@/lib/notifications-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
-import { useSearchCatalogue } from "@/lib/search-context";
+import { useWatchlistAlertSummary } from "@/lib/watchlist-alert-summary-context";
 import { useSubscriptionStatus } from "@/lib/subscription-context";
 import { IOS_SUBSCRIPTIONS_ENABLED } from "@/lib/subscription-config";
-import { useWatchlistData } from "@/lib/watchlist-context";
 import { useHowItWorksOverlay } from "@/lib/how-it-works-overlay-context";
 
 const SETTINGS_ROUTE_FALLBACK_MS = 1600;
@@ -31,12 +29,10 @@ export default function AppDrawer() {
   } = useNavigationDrawer();
   const { user, profile, loading, profileLoading, isAnonymousSession } = useAuthStatus();
   const { openAuthSheet, requestOnboardingTour } = useAuthActions();
-  const { unreadAlerts } = useNotificationsData();
+  const { currentSpecialUnreadItemCount } = useWatchlistAlertSummary();
   const { canOpenDailyGames, dailyGamesPreparing } = useNewSpecialsData();
   const { requestDailyGamesOpen } = useNewSpecialsActions();
   const { isPremium, loading: subscriptionLoading } = useSubscriptionStatus();
-  const { products, catalogueLiveLoaded } = useSearchCatalogue();
-  const { savedProductIds, savedItemsReady } = useWatchlistData();
   const { open: openHowItWorksOverlay } = useHowItWorksOverlay();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
@@ -44,23 +40,6 @@ export default function AppDrawer() {
   const settingsNavigationFrameRef = useRef<number | null>(null);
   const settingsNavigationSecondFrameRef = useRef<number | null>(null);
   const prefersReducedMotion = useReducedMotion();
-
-  const currentSpecialUnreadItemCount = useMemo(() => {
-    // This count is only rendered while the drawer is open. Avoid scanning the
-    // full catalogue on every background refresh while the global drawer is
-    // hidden; the next open recomputes it from the latest data.
-    if (!isOpen || !catalogueLiveLoaded || !savedItemsReady) return 0;
-    const currentSpecialProductIds = new Set(
-      products
-        .filter((product) => savedProductIds.has(product.id) && product.currentDeals.some((deal) => deal.isOnSpecial === true))
-        .map((product) => product.id),
-    );
-    return new Set(
-      unreadAlerts
-        .filter((alert) => currentSpecialProductIds.has(alert.product_id))
-        .map((alert) => alert.product_id),
-    ).size;
-  }, [catalogueLiveLoaded, isOpen, products, savedItemsReady, savedProductIds, unreadAlerts]);
 
   useEffect(() => {
     settingsNavigationStartedRef.current = false;

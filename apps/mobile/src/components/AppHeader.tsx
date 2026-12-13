@@ -13,13 +13,13 @@ import { useHeaderOverride } from "@/lib/header-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsActions, useNewSpecialsData } from "@/lib/new-specials-context";
 import { getNewSpecialsStorageScope } from "@/lib/new-specials";
-import { useNotificationsData } from "@/lib/notifications-context";
 import {
   HOME_BELT_ORDER_OPEN_EVENT,
   publishHomeSearchDocked,
   subscribeToCheckDealsHeaderVisibility,
 } from "@/lib/scroll-events";
 import { useSearchCatalogue, useSearchInput } from "@/lib/search-context";
+import { useWatchlistAlertSummary } from "@/lib/watchlist-alert-summary-context";
 import { WATCHLIST_SHARE_EVENT } from "@/lib/watchlist-events";
 import type { DealFilter } from "@/lib/deal-filters";
 import type { NewSpecialsSummary } from "@/lib/new-specials";
@@ -87,7 +87,7 @@ export default function AppHeader({
   const { isOpen: isDrawerOpen, toggleDrawer } = useNavigationDrawer();
   const { query, setQuery, openSearch, openSearchForFilter, isActive: isSearchActive } = useSearchInput();
   const { cataloguePublicationKey } = useSearchCatalogue();
-  const { hasUnreadWatchlistUpdates, notificationsReady } = useNotificationsData();
+  const { currentSpecialUnreadItemCount } = useWatchlistAlertSummary();
   const {
     digest,
     digestBatchId,
@@ -372,7 +372,7 @@ export default function AppHeader({
     !authLoading
     && user
     && !isAnonymousSession
-    && (canOpenDailyGames || (notificationsReady && hasUnreadWatchlistUpdates)),
+    && (canOpenDailyGames || currentSpecialUnreadItemCount > 0),
   );
   const handleNewSpecialsClose = useCallback(() => {
     setIsNewSpecialsModalOpen(false);

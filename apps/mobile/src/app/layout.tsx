@@ -17,6 +17,7 @@ import { SubscriptionProvider } from "@/lib/subscription-context";
 import { WatchlistProvider } from "@/lib/watchlist-context";
 import { NavigationDrawerProvider } from "@/lib/navigation-drawer-context";
 import { NewSpecialsProvider } from "@/lib/new-specials-context";
+import { WatchlistAlertSummaryProvider } from "@/lib/watchlist-alert-summary-context";
 import { DealNavigationFeedbackProvider } from "@/lib/deal-navigation-feedback-context";
 import { HowItWorksOverlayProvider } from "@/lib/how-it-works-overlay-context";
 import "./globals.css";
@@ -109,6 +110,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               <CardLayoutProvider>
                 <DealNavigationFeedbackProvider>
                 <SearchProvider>
+                  <WatchlistAlertSummaryProvider>
                   <NewSpecialsProvider>
                   <NavigationDrawerProvider>
                     <LaunchSplash />
@@ -183,6 +185,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
                     <GlobalOverlays />
                   </NavigationDrawerProvider>
                   </NewSpecialsProvider>
+                  </WatchlistAlertSummaryProvider>
                 </SearchProvider>
                 </DealNavigationFeedbackProvider>
               </CardLayoutProvider>

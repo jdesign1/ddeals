@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
-import { useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
-import { useNotificationsData } from "@/lib/notifications-context";
+import { memo, useCallback, useEffect, useRef } from "react";
+import { useSearchNavigation } from "@/lib/search-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsData } from "@/lib/new-specials-context";
 import { useRouter } from "next/navigation";
 import { markNavigationStart } from "@/lib/navigation-performance";
-import { useWatchlistData } from "@/lib/watchlist-context";
+import { useWatchlistAlertSummary } from "@/lib/watchlist-alert-summary-context";
 
 type MaterialSymbolName = "home" | "list_alt_add" | "search_check_2" | "leaderboard";
 
@@ -312,20 +311,9 @@ export default function BottomNav() {
   const router = useRouter();
   const prefetchedRoutesRef = useRef(new Set<string>());
   const { isActive: isSearchActive, closeSearch } = useSearchNavigation();
-  const { unreadAlerts } = useNotificationsData();
-  const { products, catalogueLiveLoaded } = useSearchCatalogue();
-  const { savedProductIds, savedItemsReady } = useWatchlistData();
+  const { currentSpecialUnreadItemCount } = useWatchlistAlertSummary();
   const { isOpen: isDrawerOpen } = useNavigationDrawer();
   const { hasPendingDigest } = useNewSpecialsData();
-  const hasUnreadCurrentWatchlistUpdates = useMemo(() => {
-    if (!catalogueLiveLoaded || !savedItemsReady || unreadAlerts.length === 0) return false;
-    const currentSpecialProductIds = new Set(
-      products
-        .filter((product) => savedProductIds.has(product.id) && product.currentDeals.some((deal) => deal.isOnSpecial === true))
-        .map((product) => product.id),
-    );
-    return unreadAlerts.some((alert) => currentSpecialProductIds.has(alert.product_id));
-  }, [catalogueLiveLoaded, products, savedItemsReady, savedProductIds, unreadAlerts]);
   const hasBottomNav = pathname !== null
     && !pathname.startsWith("/deal/")
     && pathname !== "/settings"
@@ -398,7 +386,7 @@ export default function BottomNav() {
             label={label}
             icon={icon}
             isActive={href === "/" ? pathname === "/" : pathname.startsWith(href)}
-            hasUnreadUpdates={href === "/lists" && hasUnreadCurrentWatchlistUpdates}
+            hasUnreadUpdates={href === "/lists" && currentSpecialUnreadItemCount > 0}
             hasNewSpecials={href === "/" && hasPendingDigest}
             prefetchRoute={prefetchRoute}
             isSearchActive={isSearchActive}
