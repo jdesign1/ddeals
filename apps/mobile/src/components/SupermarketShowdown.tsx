@@ -10,10 +10,12 @@ import { isQuizChallengeFresh, readVerifiedDailyGameChallenge } from "@/lib/dail
 import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
+import DetectiveRankBadge from "@/components/DetectiveRankBadge";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
 import { supabaseConfig } from "@/lib/config";
+import { useDetectiveRank } from "@/hooks/useDetectiveRank";
 
 interface SupermarketShowdownProps {
   showdownCase: SupermarketShowdownCase;
@@ -50,6 +52,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   const challengeNeedsRefreshRef = useRef(false);
   const prefersReducedMotion = useReducedMotion();
   const answered = selectedDealKey !== null;
+  const rankLabel = useDetectiveRank(accessToken, scoreResult?.detective_rank);
   const selectedSide: DealDetectiveQuizSide | null = selectedDealKey === showdownCase.correctDealKey ? "left" : answered ? "right" : null;
   const cheaperStore = showdownCase.leftDeal.store;
   const cheaperPrice = showdownCase.leftDeal.price;
@@ -201,6 +204,11 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
 
   return (
     <div className="relative isolate flex min-h-full flex-1 flex-col px-5 pt-16" aria-busy={isSubmitting}>
+      {rankLabel && (
+        <div className="pointer-events-none sticky top-0 z-40 h-0">
+          <DetectiveRankBadge rankLabel={rankLabel} className="absolute left-0 top-3" />
+        </div>
+      )}
       {answered && !showPriceHistory && selectedSide === showdownCase.correctSide && <DealDetectiveConfetti key={selectedDealKey} />}
       <AnimatePresence mode="wait" initial={false}>
         {showPriceHistory ? (

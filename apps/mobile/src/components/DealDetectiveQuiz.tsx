@@ -10,12 +10,12 @@ import { holdDailyGameAvailability, recheckDailyGameAvailability } from "@/lib/d
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
+import DetectiveRankBadge from "@/components/DetectiveRankBadge";
 import PriceHistoryChart from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
-import { fetchCommunityProfileSummary } from "@/lib/community-notes-api";
-import { getCommunityDetectiveRank } from "@/lib/community-reputation";
 import { supabaseConfig } from "@/lib/config";
+import { useDetectiveRank } from "@/hooks/useDetectiveRank";
 import {
   issueDealDetectiveChallenge,
   submitDealDetectiveQuiz,
@@ -164,7 +164,6 @@ function DealDetectiveQuizContent({
 }: DealDetectiveQuizProps) {
   const [selectedSide, setSelectedSide] = useState<DealDetectiveQuizSide | null>(null);
   const [scoreResult, setScoreResult] = useState<DealDetectiveQuizResult | null>(null);
-  const [currentRank, setCurrentRank] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingSide, setPendingSide] = useState<DealDetectiveQuizSide | null>(null);
@@ -186,7 +185,7 @@ function DealDetectiveQuizContent({
     : (quizCase.left.kind === questionKind ? "left" : "right");
   const answered = selectedSide !== null;
   const correct = selectedSide === correctSide;
-  const rankLabel = accessToken ? scoreResult?.detective_rank ?? currentRank : null;
+  const rankLabel = useDetectiveRank(accessToken, scoreResult?.detective_rank);
   const selectedCandidate = selectedSide === "left" ? quizCase.left : selectedSide === "right" ? quizCase.right : null;
   const onboardingPriceSummary = onboardingMode && selectedCandidate
     ? onboardingPriceStatement(selectedCandidate, selectedPriceHistory.points)
@@ -219,19 +218,6 @@ function DealDetectiveQuizContent({
         .catch(() => ({ points: [], error: "history-unavailable" })));
     }
   }, [quizCase.left, quizCase.right]);
-
-  useEffect(() => {
-    if (!accessToken) return;
-    const controller = new AbortController();
-    fetchCommunityProfileSummary(accessToken, controller.signal)
-      .then((summary) => {
-        setCurrentRank(getCommunityDetectiveRank(summary.tips_shared, summary.helpful_received, summary.deal_detective_quiz_correct).label);
-      })
-      .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      });
-    return () => controller.abort();
-  }, [accessToken]);
 
   const recordStreak = (won: boolean) => {
     const streak = recordDealDetectiveStreak(streakScope, streakCaseKey, won);
@@ -371,24 +357,14 @@ function DealDetectiveQuizContent({
       >
       {correct && answered && <DealDetectiveConfetti key={selectedSide} />}
 
-      {showBackButton && (
+      {(showBackButton || rankLabel) && (
         <div className="pointer-events-none sticky top-0 z-40 h-0">
-          <button ref={backButtonRef} type="button" onClick={onBack} aria-label="Back" className="pointer-events-auto absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-white shadow-md transition-colors hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2">
-            <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-          </button>
-          {rankLabel && !showPriceHistory && (
-            <span className="absolute left-16 top-3 inline-flex items-center rounded-full border border-fair-200 bg-white px-3 py-2 dd-type-meta dd-type-meta-strong text-fair-800">
-              Rank: {rankLabel}
-            </span>
+          {showBackButton && (
+            <button ref={backButtonRef} type="button" onClick={onBack} aria-label="Back" className="pointer-events-auto absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-white shadow-md transition-colors hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2">
+              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+            </button>
           )}
-        </div>
-      )}
-
-      {!showBackButton && rankLabel && !showPriceHistory && (
-        <div className="pointer-events-none sticky top-0 z-40 h-0">
-          <span className="absolute left-3 top-3 inline-flex items-center rounded-full border border-fair-200 bg-white px-3 py-2 dd-type-meta dd-type-meta-strong text-fair-800">
-            Rank: {rankLabel}
-          </span>
+          <DetectiveRankBadge rankLabel={rankLabel} className={`absolute top-3 ${showBackButton ? "left-16" : "left-3"}`} />
         </div>
       )}
 
