@@ -44,6 +44,8 @@ export default function HowItWorksOverlay({ onClose }: { onClose: () => void }) 
     };
   }, [onClose]);
 
+  // Keep the full-screen surface opaque on its first paint so Home never
+  // flashes through between the loading fallback and this overlay.
   return (
     <motion.div
       ref={overlayRef}
@@ -51,7 +53,7 @@ export default function HowItWorksOverlay({ onClose }: { onClose: () => void }) 
       role="dialog"
       aria-modal="true"
       aria-labelledby="how-it-works-overlay-title"
-      initial={prefersReducedMotion ? false : { opacity: 0 }}
+      initial={false}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.18, ease: "easeOut" }}

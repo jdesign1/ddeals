@@ -2,8 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
+import { LoaderCircle, X } from "lucide-react";
 import { useSearchCatalogue, useSearchNavigation } from "@/lib/search-context";
 import { useAuthOverlay, useAuthStatus } from "@/lib/auth-context";
 import { useNewSpecialsData } from "@/lib/new-specials-context";
@@ -27,6 +28,64 @@ function SearchChunkFallback() {
   return <div className="pointer-events-none fixed inset-0 z-[50]" aria-hidden="true" />;
 }
 
+function HowItWorksChunkFallback() {
+  const { close } = useHowItWorksOverlay();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const closeAndRestoreFocus = useCallback(() => {
+    close();
+    window.requestAnimationFrame(() => document.getElementById("global-header-menu-btn")?.focus());
+  }, [close]);
+
+  useEffect(() => {
+    const focusFrame = window.requestAnimationFrame(() => closeButtonRef.current?.focus());
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAndRestoreFocus();
+      } else if (event.key === "Tab") {
+        event.preventDefault();
+        closeButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [closeAndRestoreFocus]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex flex-col bg-[#faf8f4] text-stone-900"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="how-it-works-loading-title"
+    >
+      <div className="shrink-0 border-b border-stone-200/80 bg-[#faf8f4]" style={{ paddingTop: "env(safe-area-inset-top)" }}>
+        <header className="flex h-14 items-center justify-between px-4">
+          <button
+            ref={closeButtonRef}
+            type="button"
+            onClick={closeAndRestoreFocus}
+            aria-label="Close How Dodgy Deal works"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-stone-900 transition-colors hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600"
+          >
+            <X className="h-5 w-5" strokeWidth={2.5} aria-hidden="true" />
+          </button>
+          <h1 id="how-it-works-loading-title" className="dd-type-control dd-type-control-strong text-stone-900">
+            How Dodgy Deal works
+          </h1>
+          <span className="h-10 w-10" aria-hidden="true" />
+        </header>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center gap-3" role="status" aria-label="Loading guide">
+        <LoaderCircle className="h-5 w-5 text-stone-500 motion-safe:animate-spin" aria-hidden="true" />
+        <span className="dd-type-body text-stone-600">Opening the guide…</span>
+      </div>
+    </div>
+  );
+}
+
 // Keep the heavier surfaces in separate chunks. FullScreenSearch is mounted
 // as a transparent shell from the first paint so the first tap never has to
 // wait for a chunk mount; the other surfaces remain lazy until requested.
@@ -48,7 +107,7 @@ const OnboardingTour = dynamic(() => import("@/components/OnboardingTour"), {
 });
 const HowItWorksOverlay = dynamic(() => import("@/components/HowItWorksOverlay"), {
   ssr: false,
-  loading: () => null,
+  loading: HowItWorksChunkFallback,
 });
 
 const ONBOARDING_TOUR_SEEN_PREFIX = "dd-onboarding-tour-seen:";
