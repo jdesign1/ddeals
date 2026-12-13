@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
-import { memo, useCallback, useEffect, useRef } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchNavigation } from "@/lib/search-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
 import { useNewSpecialsData } from "@/lib/new-specials-context";
@@ -12,6 +12,11 @@ import { markNavigationStart } from "@/lib/navigation-performance";
 import { useWatchlistAlertSummary } from "@/lib/watchlist-alert-summary-context";
 
 type MaterialSymbolName = "home" | "list_alt_add" | "search_check_2" | "leaderboard";
+type PendingNavigation = { href: string; sourcePathname: string };
+
+function matchesBottomNavRoute(href: string, pathname: string): boolean {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
 
 /**
  * Bottom nav: Home / Lists / All Checks / Deal stats. The first tab returns
@@ -189,17 +194,19 @@ type MaterialSymbolName = "home" | "list_alt_add" | "search_check_2" | "leaderbo
  * `z-index: auto` would otherwise paint above its non-positioned in-flow
  * siblings by default, covering the icon/label).
  *
- * `initial={{ scale: 0.5, opacity: 0 }}` -> `animate={{ scale: 1, opacity:
+ * `initial={{ scale: 0.64, opacity: 0 }}` -> `animate={{ scale: 1, opacity:
  * 1 }}` is the "smaller initially to large" Jay asked for -- a spring
- * (`stiffness: 500, damping: 30`), not a linear/eased tween, so it lands
+ * (`stiffness: 430, damping: 34`), not a linear/eased tween, so it lands
  * with a touch of the same bouncy settle Motion's other pop-in moments in
  * this app already use (`AddToListButton`'s checkmark, `ScannerModal`'s
- * open transition) rather than a flat linear grow. `exit={{ scale: 0.5,
+ * open transition) rather than a flat linear grow. `exit={{ scale: 0.64,
  * opacity: 0 }}` shrinks the fill back out symmetrically when a tab
  * deactivates -- not explicitly asked for, but the obvious counterpart to
  * "animates in," and without it the previous tab's fill would just vanish
- * instantly on the same tap that grows the new one in, an visibly
- * asymmetric, unfinished-looking pairing.
+ * instantly on the same tap that grows the new one in, a visibly
+ * asymmetric, unfinished-looking pairing. A selected tab responds
+ * optimistically to a primary tap while route content is loading; reduced
+ * motion preferences disable the scale effect.
  *
  * Icon/label color is still a plain CSS `transition-colors` (unchanged,
  * not moved onto Motion) -- it's a color interpolation on elements that
@@ -225,9 +232,14 @@ const BottomNavTab = memo(function BottomNavTab({
   label,
   icon,
   isActive,
+  isPending,
+  hasPendingNavigation,
+  prefersReducedMotion,
   hasUnreadUpdates,
   hasNewSpecials,
   prefetchRoute,
+  onNavigationIntent,
+  clearPendingNavigation,
   isSearchActive,
   closeSearch,
 }: {
@@ -235,12 +247,19 @@ const BottomNavTab = memo(function BottomNavTab({
   label: string;
   icon: MaterialSymbolName;
   isActive: boolean;
+  isPending: boolean;
+  hasPendingNavigation: boolean;
+  prefersReducedMotion: boolean | null;
   hasUnreadUpdates: boolean;
   hasNewSpecials: boolean;
   prefetchRoute: (href: string) => void;
+  onNavigationIntent: (href: string) => void;
+  clearPendingNavigation: () => void;
   isSearchActive: boolean;
   closeSearch: () => void;
 }) {
+  const isVisuallyActive = isPending || (isActive && !hasPendingNavigation);
+
   return (
     <Link
       href={href}
@@ -258,36 +277,42 @@ const BottomNavTab = memo(function BottomNavTab({
       onPointerEnter={() => prefetchRoute(href)}
       onPointerDown={() => prefetchRoute(href)}
       onFocus={() => prefetchRoute(href)}
-      onClick={() => {
-        if (!isActive) markNavigationStart(href);
+      onClick={(event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        if (!isActive) {
+          markNavigationStart(href);
+          onNavigationIntent(href);
+        } else {
+          clearPendingNavigation();
+        }
         if (isSearchActive) closeSearch();
       }}
-      className="flex min-w-0 flex-1 items-center justify-center py-1.5 transition-transform duration-100 active:scale-[0.98]"
+      className={`flex min-w-0 flex-1 items-center justify-center py-1.5 ${prefersReducedMotion ? "" : "transition-transform duration-100 active:scale-[0.98]"}`}
     >
       <span
         className={`bottom-nav-tab relative flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full py-2.5 dd-type-meta transition-colors ${
-          isActive ? "dd-bottom-nav-active w-max min-w-full px-2" : "w-full min-w-0 px-0"
+          isVisuallyActive ? "dd-bottom-nav-active w-max min-w-full px-2" : "w-full min-w-0 px-0"
         }`}
-        style={{ color: isActive ? "#ffffff" : "var(--dd-nav-inactive)" }}
+        style={{ color: isVisuallyActive ? "#ffffff" : "var(--dd-nav-inactive)" }}
       >
         <AnimatePresence initial={false}>
-          {isActive && (
+          {isVisuallyActive && (
             <motion.span
               className="dd-bottom-nav-active-fill absolute inset-0 rounded-full bg-ink-900"
               style={{ zIndex: -1 }}
-              initial={{ scale: 0.5, opacity: 0 }}
+              initial={prefersReducedMotion ? false : { scale: 0.64, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.5, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 500, damping: 30 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { scale: 0.64, opacity: 0 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 430, damping: 34 }}
             />
           )}
         </AnimatePresence>
         <span className="relative inline-flex h-5 w-5 items-center justify-center">
           <span
-            className={`material-symbols-outlined h-5 w-5 text-[24px] ${isActive ? "dd-bottom-nav-active-icon" : ""}`}
+            className={`material-symbols-outlined h-5 w-5 text-[24px] ${isVisuallyActive ? "dd-bottom-nav-active-icon" : ""}`}
             style={{
-              color: isActive ? "#ffffff" : "var(--dd-nav-inactive)",
-              fontVariationSettings: `'FILL' ${isActive ? 1 : 0}, 'wght' 400, 'GRAD' 0, 'opsz' 24`,
+              color: isVisuallyActive ? "#ffffff" : "var(--dd-nav-inactive)",
+              fontVariationSettings: `'FILL' ${isVisuallyActive ? 1 : 0}, 'wght' 400, 'GRAD' 0, 'opsz' 24`,
             }}
             aria-hidden="true"
           >
@@ -295,7 +320,7 @@ const BottomNavTab = memo(function BottomNavTab({
           </span>
           {(hasUnreadUpdates || hasNewSpecials) && (
             <span
-              className={`dd-new-indicator-dot absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-alert-600 ${isActive ? "" : "ring-2 ring-white"}`}
+              className={`dd-new-indicator-dot absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full bg-alert-600 ${isVisuallyActive ? "" : "ring-2 ring-white"}`}
               aria-hidden="true"
             />
           )}
@@ -309,6 +334,10 @@ const BottomNavTab = memo(function BottomNavTab({
 export default function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const prefersReducedMotion = useReducedMotion();
+  const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
+  const pendingNavigationRef = useRef<PendingNavigation | null>(null);
+  const pendingNavigationTimeoutRef = useRef<number | null>(null);
   const prefetchedRoutesRef = useRef(new Set<string>());
   const { isActive: isSearchActive, closeSearch } = useSearchNavigation();
   const { currentSpecialUnreadItemCount } = useWatchlistAlertSummary();
@@ -321,6 +350,58 @@ export default function BottomNav() {
     && pathname !== "/support-dodgy-deal"
     && !CONTACT_ROUTES.includes(pathname);
   const routeVisibilityClass = hasBottomNav ? "" : "bottom-nav-route-hidden";
+
+  const clearPendingNavigation = useCallback(() => {
+    if (pendingNavigationTimeoutRef.current !== null) {
+      window.clearTimeout(pendingNavigationTimeoutRef.current);
+      pendingNavigationTimeoutRef.current = null;
+    }
+    pendingNavigationRef.current = null;
+    setPendingNavigation(null);
+  }, []);
+
+  const markPendingNavigation = useCallback((href: string, sourcePathname: string) => {
+    if (pendingNavigationTimeoutRef.current !== null) {
+      window.clearTimeout(pendingNavigationTimeoutRef.current);
+    }
+    const nextNavigation = { href, sourcePathname };
+    pendingNavigationRef.current = nextNavigation;
+    setPendingNavigation(nextNavigation);
+    pendingNavigationTimeoutRef.current = window.setTimeout(() => {
+      if (pendingNavigationRef.current !== nextNavigation) return;
+      pendingNavigationTimeoutRef.current = null;
+      pendingNavigationRef.current = null;
+      setPendingNavigation(null);
+    }, 10_000);
+  }, []);
+
+  const handleNavigationIntent = useCallback((href: string) => {
+    markPendingNavigation(href, pathname);
+  }, [markPendingNavigation, pathname]);
+
+  useEffect(() => {
+    if (!pendingNavigation || !matchesBottomNavRoute(pendingNavigation.href, pathname)) return;
+    const committedNavigation = pendingNavigation;
+    const commitTimer = window.setTimeout(() => {
+      if (pendingNavigationRef.current === committedNavigation) clearPendingNavigation();
+    }, 0);
+    return () => window.clearTimeout(commitTimer);
+  }, [clearPendingNavigation, pathname, pendingNavigation]);
+
+  useEffect(() => {
+    if (!pendingNavigation || pathname === pendingNavigation.sourcePathname || matchesBottomNavRoute(pendingNavigation.href, pathname)) return;
+    const staleNavigation = pendingNavigation;
+    const mismatchTimer = window.setTimeout(() => {
+      if (pendingNavigationRef.current === staleNavigation) clearPendingNavigation();
+    }, 1_500);
+    return () => window.clearTimeout(mismatchTimer);
+  }, [clearPendingNavigation, pathname, pendingNavigation]);
+
+  useEffect(() => () => {
+    if (pendingNavigationTimeoutRef.current !== null) {
+      window.clearTimeout(pendingNavigationTimeoutRef.current);
+    }
+  }, []);
 
   const prefetchRoute = useCallback((href: string) => {
     if (prefetchedRoutesRef.current.has(href)) return;
@@ -368,9 +449,8 @@ export default function BottomNav() {
 
   return (
     <>
-      {/* Extend the frosted layer behind the floating pill so catalogue
-          content scrolling underneath the bottom edge is blurred on both
-          mobile browsers and iOS WKWebView. */}
+      {/* Fade the content behind the pill without applying a second,
+          full-width blur layer during scroll. The pill keeps its own frost. */}
       <div className={`app-drawer-shiftable app-bottom-nav-backdrop ${routeVisibilityClass} ${isDrawerOpen ? "is-drawer-open" : ""}`} aria-hidden="true" />
       <nav
         aria-hidden={!hasBottomNav || isDrawerOpen || undefined}
@@ -386,9 +466,14 @@ export default function BottomNav() {
             label={label}
             icon={icon}
             isActive={href === "/" ? pathname === "/" : pathname.startsWith(href)}
+            isPending={pendingNavigation?.href === href}
+            hasPendingNavigation={pendingNavigation !== null}
+            prefersReducedMotion={prefersReducedMotion}
             hasUnreadUpdates={href === "/lists" && currentSpecialUnreadItemCount > 0}
             hasNewSpecials={href === "/" && hasPendingDigest}
             prefetchRoute={prefetchRoute}
+            onNavigationIntent={handleNavigationIntent}
+            clearPendingNavigation={clearPendingNavigation}
             isSearchActive={isSearchActive}
             closeSearch={closeSearch}
           />
