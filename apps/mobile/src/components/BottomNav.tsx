@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchNavigation } from "@/lib/search-context";
 import { useNavigationDrawer } from "@/lib/navigation-drawer-context";
@@ -172,47 +172,11 @@ function matchesBottomNavRoute(href: string, pathname: string): boolean {
  * available cell. Outer `py-1.5` + inner `py-2.5` + icon/label sizing are
  * otherwise unchanged, so the 72px/4.5rem total height math above still holds.
  *
- * Selection pop-in animation added (2026-08-20, same day), per Jay: "when
- * selected, the black pill animates from smaller initially to large to fit
- * the selected state." Every tab's icon+label wrapper (the `<span>` below)
- * renders at the same fluid cell size regardless of active state -- only its
- * `bg-ink-900` fill is conditional (see the doc-comment history above) -- so
- * the fill itself, not the layout box around it, is what needed to animate.
- *
- * Split the fill into its own `motion.span`, absolutely positioned
- * (`absolute inset-0`) behind the icon+label content, mounted/unmounted via
- * `AnimatePresence` on `isActive` rather than toggled by a class the way
- * the plain `bg-ink-900` conditional did before -- Motion only animates a
- * value change on an element that's already mounted (or an
- * enter/exit transition on one that's mounting/unmounting via
- * `AnimatePresence`); a `className` flipping a background color with no
- * scale value to interpolate wouldn't animate a size change at all. The
- * outer `<span>` picked up `relative` (stacking context for the pill's
- * `absolute` positioning) and the icon/`{label}` are otherwise untouched;
- * the fill motion span uses `zIndex: -1` so it paints behind them despite
- * being `position: absolute` (an absolutely positioned element with
- * `z-index: auto` would otherwise paint above its non-positioned in-flow
- * siblings by default, covering the icon/label).
- *
- * `initial={{ scale: 0.64, opacity: 0 }}` -> `animate={{ scale: 1, opacity:
- * 1 }}` is the "smaller initially to large" Jay asked for -- a spring
- * (`stiffness: 430, damping: 34`), not a linear/eased tween, so it lands
- * with a touch of the same bouncy settle Motion's other pop-in moments in
- * this app already use (`AddToListButton`'s checkmark, `ScannerModal`'s
- * open transition) rather than a flat linear grow. `exit={{ scale: 0.64,
- * opacity: 0 }}` shrinks the fill back out symmetrically when a tab
- * deactivates -- not explicitly asked for, but the obvious counterpart to
- * "animates in," and without it the previous tab's fill would just vanish
- * instantly on the same tap that grows the new one in, a visibly
- * asymmetric, unfinished-looking pairing. A selected tab responds
- * optimistically to a primary tap while route content is loading; reduced
- * motion preferences disable the scale effect.
- *
- * Icon/label color is still a plain CSS `transition-colors` (unchanged,
- * not moved onto Motion) -- it's a color interpolation on elements that
- * stay mounted the whole time, exactly what CSS transitions already handle
- * well; only the fill needed Motion's mount/unmount + scale/opacity
- * choreography.
+ * Selected-tab transition simplified (2026-12-13): the fill stays mounted
+ * in every tab and fades its opacity, while icon/label colors use the same
+ * short CSS transition. This avoids coordinating Motion enter/exit springs
+ * with the tap-scale feedback on the link. The fill does not affect layout,
+ * and reduced-motion preferences disable both fades.
  */
 const TABS: {
   href: string;
@@ -259,6 +223,7 @@ const BottomNavTab = memo(function BottomNavTab({
   closeSearch: () => void;
 }) {
   const isVisuallyActive = isPending || (isActive && !hasPendingNavigation);
+  const shouldAnimate = prefersReducedMotion === false;
 
   return (
     <Link
@@ -287,29 +252,24 @@ const BottomNavTab = memo(function BottomNavTab({
         }
         if (isSearchActive) closeSearch();
       }}
-      className={`flex min-w-0 flex-1 items-center justify-center py-1.5 ${prefersReducedMotion ? "" : "transition-transform duration-100 active:scale-[0.98]"}`}
+      className="flex min-w-0 flex-1 items-center justify-center py-1.5"
     >
       <span
-        className={`bottom-nav-tab relative flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full py-2.5 dd-type-meta transition-colors ${
+        className={`bottom-nav-tab relative flex flex-col items-center justify-center gap-1 whitespace-nowrap rounded-full py-2.5 dd-type-meta ${shouldAnimate ? "transition-colors duration-150 ease-out" : ""} ${
           isVisuallyActive ? "dd-bottom-nav-active w-max min-w-full px-2" : "w-full min-w-0 px-0"
         }`}
         style={{ color: isVisuallyActive ? "#ffffff" : "var(--dd-nav-inactive)" }}
       >
-        <AnimatePresence initial={false}>
-          {isVisuallyActive && (
-            <motion.span
-              className="dd-bottom-nav-active-fill absolute inset-0 rounded-full bg-ink-900"
-              style={{ zIndex: -1 }}
-              initial={prefersReducedMotion ? false : { scale: 0.64, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { scale: 0.64, opacity: 0 }}
-              transition={prefersReducedMotion ? { duration: 0 } : { type: "spring", stiffness: 430, damping: 34 }}
-            />
-          )}
-        </AnimatePresence>
+        <span
+          className={`dd-bottom-nav-active-fill pointer-events-none absolute inset-0 rounded-full bg-ink-900 ${
+          shouldAnimate ? "transition-opacity duration-150 ease-out" : ""
+          } ${isVisuallyActive ? "opacity-100" : "opacity-0"}`}
+          style={{ zIndex: -1 }}
+          aria-hidden="true"
+        />
         <span className="relative inline-flex h-5 w-5 items-center justify-center">
           <span
-            className={`material-symbols-outlined h-5 w-5 text-[24px] ${isVisuallyActive ? "dd-bottom-nav-active-icon" : ""}`}
+            className={`material-symbols-outlined h-5 w-5 text-[24px] ${shouldAnimate ? "transition-[color,font-variation-settings] duration-150 ease-out" : ""} ${isVisuallyActive ? "dd-bottom-nav-active-icon" : ""}`}
             style={{
               color: isVisuallyActive ? "#ffffff" : "var(--dd-nav-inactive)",
               fontVariationSettings: `'FILL' ${isVisuallyActive ? 1 : 0}, 'wght' 400, 'GRAD' 0, 'opsz' 24`,
