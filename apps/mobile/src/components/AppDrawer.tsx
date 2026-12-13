@@ -38,12 +38,17 @@ export default function AppDrawer() {
   const wasOpenRef = useRef(false);
   const settingsNavigationStartedRef = useRef(false);
   const settingsNavigationFrameRef = useRef<number | null>(null);
-  const settingsNavigationSecondFrameRef = useRef<number | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     settingsNavigationStartedRef.current = false;
   }, [pathname]);
+
+  useEffect(() => () => {
+    if (settingsNavigationFrameRef.current !== null) {
+      window.cancelAnimationFrame(settingsNavigationFrameRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -59,43 +64,44 @@ export default function AppDrawer() {
     }
   }, [isOpen]);
 
-  useEffect(() => () => {
-    if (settingsNavigationFrameRef.current !== null) {
-      window.cancelAnimationFrame(settingsNavigationFrameRef.current);
-    }
-    if (settingsNavigationSecondFrameRef.current !== null) {
-      window.cancelAnimationFrame(settingsNavigationSecondFrameRef.current);
-    }
-  }, []);
-
-  // Keep Home covered while App Router swaps the shared scroll surface. The
-  // Settings page releases this guard after its own entry animation; the
-  // fallback prevents a failed route from leaving the drawer stuck open.
+  // Keep Home covered while App Router swaps the shared scroll surface.
+  // Settings releases the cover once its route commits; this fallback avoids
+  // leaving the drawer stuck open if the route fails to mount.
   useEffect(() => {
     if (!isTransitioningToSettings) {
       return;
     }
 
-    const fallbackTimer = window.setTimeout(completeSettingsNavigation, SETTINGS_ROUTE_FALLBACK_MS);
+    const fallbackTimer = window.setTimeout(() => {
+      settingsNavigationStartedRef.current = false;
+      completeSettingsNavigation();
+    }, SETTINGS_ROUTE_FALLBACK_MS);
     return () => window.clearTimeout(fallbackTimer);
   }, [completeSettingsNavigation, isTransitioningToSettings, pathname]);
 
   const navigateToSettings = (event: React.MouseEvent<HTMLAnchorElement>) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
+    if (pathname === "/settings") {
+      settingsNavigationStartedRef.current = false;
+      completeSettingsNavigation();
+      return;
+    }
     if (settingsNavigationStartedRef.current) return;
     settingsNavigationStartedRef.current = true;
     beginSettingsNavigation();
-    // Give the open drawer a guaranteed paint before App Router swaps the
-    // shared scroll surface. It stays visible until the Settings route has
-    // rendered, then the effect above closes it after two frames.
+    // One frame lets the route cover commit before App Router swaps the
+    // shared scroll surface. Settings closes the drawer as soon as its route
+    // is mounted, so its entry animation and the drawer exit run together.
     settingsNavigationFrameRef.current = window.requestAnimationFrame(() => {
       settingsNavigationFrameRef.current = null;
-      settingsNavigationSecondFrameRef.current = window.requestAnimationFrame(() => {
-        settingsNavigationSecondFrameRef.current = null;
-        router.push("/settings");
-      });
+      router.push("/settings");
     });
+  };
+
+  const handleSupportLinkClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (pathname === "/support-dodgy-deal") closeDrawer();
   };
 
   const openHowItWorks = () => {
@@ -258,8 +264,8 @@ export default function AppDrawer() {
               Dodgy Deal Plus
             </Link>
           )}
-          <Link href="/support-dodgy-deal" onClick={closeDrawer} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
-            <Heart className="h-5 w-5 shrink-0 text-stone-900" aria-hidden="true" />
+          <Link href="/support-dodgy-deal" onClick={handleSupportLinkClick} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">
+            <Heart className={`${isOpen ? "dd-support-heart" : ""} h-5 w-5 shrink-0 text-fair-700`} aria-hidden="true" />
             Support Dodgy Deal
           </Link>
           <Link href="/settings" onClick={navigateToSettings} className="flex min-h-14 items-center gap-3 rounded-xl px-3 dd-type-control text-stone-700 transition-colors hover:bg-stone-50">

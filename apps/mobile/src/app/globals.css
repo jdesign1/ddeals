@@ -195,6 +195,44 @@ a[aria-label="Dodgy Deal home"] {
   transform: translate3d(var(--app-drawer-width), 0, 0);
 }
 
+@keyframes support-heart-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    color: var(--color-fair-700);
+    fill: transparent;
+  }
+  5% {
+    transform: scale(1.12);
+    color: var(--color-fair-600);
+    fill: var(--color-fair-200);
+  }
+  11% {
+    transform: scale(1);
+    fill: transparent;
+  }
+  17% {
+    transform: scale(1.06);
+    fill: var(--color-fair-100);
+  }
+  23% {
+    transform: scale(1);
+    fill: transparent;
+  }
+}
+
+.dd-support-heart {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: support-heart-pulse 3.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dd-support-heart {
+    animation: none;
+  }
+}
+
 .app-drawer-scrim {
   visibility: hidden;
   opacity: 0;
