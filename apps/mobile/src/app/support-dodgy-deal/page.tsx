@@ -305,7 +305,7 @@ export default function SupportDodgyDealPage() {
                 className="dd-btn dd-btn-primary mt-6 flex w-full cursor-pointer items-center justify-center gap-2"
               >
                 {busy && <ButtonSpinner className="h-5 w-5" />}
-                {busy ? "Waiting for Apple…" : `Tip ${selectedProduct?.displayPrice} once`}
+                {busy ? "Waiting for Apple…" : `Tip ${selectedProduct?.displayPrice}`}
               </button>
               {purchaseMessage && <p role="status" className="mt-3 rounded-xl bg-stone-50 px-4 py-3 dd-type-secondary text-stone-700">{purchaseMessage}</p>}
             </>
