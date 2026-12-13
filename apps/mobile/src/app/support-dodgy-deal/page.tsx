@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, HandHeart, Heart, LoaderCircle } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import ButtonSpinner from "@/components/ButtonSpinner";
-import WinkMascot from "@/components/WinkMascot";
 import { useAuthStatus } from "@/lib/auth-context";
 import { usePageHeader } from "@/lib/header-context";
 import {
@@ -206,19 +205,6 @@ export default function SupportDodgyDealPage() {
 
   return (
     <main className="flex flex-col gap-4 bg-fair-50/70 px-5 py-5 pb-safe-sm">
-      <section className="rounded-[2rem] border border-fair-100 bg-white px-5 pb-6 pt-5 text-center" aria-labelledby="support-dodgy-deal-title">
-        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-fair-50" aria-hidden="true">
-          <WinkMascot className="wink-mascot--evidence" />
-        </div>
-        <p className="mt-4 font-display text-lg font-extrabold text-ink-950">Dodgy Deal</p>
-        <h1 id="support-dodgy-deal-title" className="mx-auto mt-2 max-w-xs font-display text-2xl font-extrabold leading-8 tracking-tight text-stone-900">
-          Help keep prices honest
-        </h1>
-        <p className="mx-auto mt-3 max-w-sm dd-type-body text-stone-600">
-          Your tip helps us keep checking supermarket prices and improving Dodgy Deal for NZ shoppers.
-        </p>
-      </section>
-
       {tipped ? (
         <section className="flex flex-col items-center gap-4 rounded-[2rem] border border-fair-200 bg-fair-50 px-5 py-8 text-center" aria-live="polite">
           <motion.div
@@ -239,10 +225,10 @@ export default function SupportDodgyDealPage() {
         <section className="rounded-[2rem] border border-stone-200 bg-white p-5" aria-labelledby="support-options-title">
           <div className="flex items-center gap-2">
             <Heart className="h-5 w-5 text-fair-700" aria-hidden="true" />
-            <h2 id="support-options-title" className="dd-type-section text-stone-900">Give a one-off tip</h2>
+            <h1 id="support-options-title" className="dd-type-section text-stone-900">Donate a one off tip to help us keep working</h1>
           </div>
           <p className="mt-2 dd-type-secondary text-stone-600">
-            Completely optional. No subscription starts, and a tip doesn’t change your access or the deal verdicts.
+            Your donation helps us keep up with running costs and improvements we make to Dodgy Deal.
           </p>
 
           {loading ? (
@@ -309,9 +295,8 @@ export default function SupportDodgyDealPage() {
                       disabled={busy}
                       className="mt-0.5 h-4 w-4 accent-emerald-700"
                     />
-                    <span>Show my profile name in the public donations history.</span>
+                    <span>Show my profile name in my donation</span>
                   </label>
-                  <p className="ml-7 mt-1 dd-type-meta text-stone-500">Your tip amount is shown either way. Otherwise, your name appears as Anonymous.</p>
                 </div>
               )}
               <button
@@ -325,7 +310,6 @@ export default function SupportDodgyDealPage() {
                 {busy ? "Waiting for Apple…" : `Tip ${selectedProduct?.displayPrice} once`}
               </button>
               {purchaseMessage && <p role="status" className="mt-3 rounded-xl bg-stone-50 px-4 py-3 dd-type-secondary text-stone-700">{purchaseMessage}</p>}
-              <p className="mt-3 text-center dd-type-meta text-stone-500">Apple handles the payment. This is a one-off tip, not Dodgy Deal Plus.</p>
             </>
           )}
         </section>
