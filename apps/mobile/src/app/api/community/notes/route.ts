@@ -136,7 +136,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   if (!SUBMISSION_ENABLED) return jsonError("Community notes are not open for submissions yet.", 404);
   if (AUTO_APPROVAL_MODE !== "active") {
-    return jsonError("Automated tip checks are temporarily unavailable. Please try again later.", 503);
+    return jsonError("Tips can’t be shared right now. Please try again later.", 503);
   }
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
@@ -170,7 +170,7 @@ export async function POST(request: Request) {
   const { sourceStoreId, price, observedOn, regionCode, body } = parsedInput.value;
   const hasCompletePriceEvidenceValue = hasCompletePriceEvidence(sourceStoreId, price, observedOn);
   if (!hasCompletePriceEvidenceValue) {
-    return jsonError("Add the supermarket, price and date so the system can check your tip automatically.", 400);
+    return jsonError("Add the supermarket, price and date for your tip.", 400);
   }
 
   const contentModeration = moderateCommunityNoteBody(body);
@@ -186,7 +186,7 @@ export async function POST(request: Request) {
       eligibleAccount,
       hasCompletePriceEvidence: hasCompletePriceEvidenceValue,
     });
-    if (!autoApprove) return jsonError("This tip could not pass the automatic publishing checks. Review the details and try again.", 422);
+    if (!autoApprove) return jsonError("This tip couldn’t be shared. Review the details and try again.", 422);
     if (!supabaseConfig.url || !supabaseConfig.anonKey) throw new Error("Catalogue is not configured");
     const catalogue = createSupabaseClient(supabaseConfig.url, supabaseConfig.anonKey);
     const { data: product, error: productError } = await catalogue
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
       if (error.code === "P0001" || /rate limit/i.test(error.message)) {
         return jsonError("You’ve reached the tip limit for now. Please try again later.", 429);
       }
-      if (error.code === "P0005") return jsonError("This tip or account did not pass the automatic publishing checks.", 422);
+      if (error.code === "P0005") return jsonError("This tip couldn’t be shared. Please check the details and try again.", 422);
       if (error.code === "P0002" || error.code === "23505" || /duplicate key/i.test(error.message)) {
         return jsonError("You have already shared this tip.", 409);
       }
@@ -225,7 +225,7 @@ export async function POST(request: Request) {
     const submissionStatus = Array.isArray(submission) && submission[0]?.status === "approved" ? "approved" : null;
     if (!submissionStatus) {
       console.error("Automated community tip submission did not publish.");
-      return jsonError("We couldn’t publish this tip automatically right now. Please try again later.", 503);
+      return jsonError("We couldn’t share your tip right now. Please try again later.", 503);
     }
 
     return Response.json(

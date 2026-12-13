@@ -47,7 +47,7 @@ async function authenticate(request: Request) {
 
 export async function PATCH(request: Request, context: { params: Promise<{ noteId: string }> }) {
   if (AUTO_APPROVAL_MODE !== "active") {
-    return errorResponse("Automated tip checks are temporarily unavailable. Please try again later.", 503);
+    return errorResponse("Tips can’t be updated right now. Please try again later.", 503);
   }
   const { noteId } = await context.params;
   if (!isUuid(noteId)) return errorResponse("That tip could not be recognised.", 400);
@@ -66,7 +66,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ noteI
     && parsedInput.value.observedOn,
   );
   if (!hasCompletePriceEvidence) {
-    return errorResponse("Add the supermarket, price and date so the system can check your tip automatically.", 400);
+    return errorResponse("Add the supermarket, price and date for your tip.", 400);
   }
 
   const contentModeration = moderateCommunityNoteBody(parsedInput.value.body);
@@ -99,7 +99,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ noteI
         return errorResponse("You have made a few tip changes recently. Please try again later.", 429);
       }
       if (error.code === "P0007") return errorResponse("Change at least one tip detail before saving.", 400);
-      if (error.code === "P0005") return errorResponse("This tip or account did not pass the automatic publishing checks.", 422);
+      if (error.code === "P0005") return errorResponse("This tip couldn’t be updated. Please check the details and try again.", 422);
       if (error.code === "P0002") return errorResponse("That tip is no longer available to edit.", 404);
       if (error.code === "P0003") return errorResponse("You can only edit your own community tips.", 403);
       if (error.code === "P0004" || error.code === "23505") return errorResponse("You have already shared this tip.", 409);
@@ -107,7 +107,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ noteI
     }
     const result = Array.isArray(data) ? data[0] : data;
     if (!result || result.status !== "approved") throw new Error("Updated tip status was not returned.");
-    return Response.json({ ok: true, status: "approved", message: "Your tip was checked and is live again." }, { headers: NO_STORE_HEADERS });
+    return Response.json({ ok: true, status: "approved", message: "Your tip is live again." }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     console.error("Community note update failed.", error instanceof Error ? error.message : "Unknown error");
     return errorResponse("We couldn't update your tip right now. Please try again.", 503);

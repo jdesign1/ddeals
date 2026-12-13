@@ -94,17 +94,17 @@ const NoteCard = memo(function NoteCard({ note, onEdit, onHelpfulChanged, onOpen
       />
       {note.status === "pending" && (
         <p className="mt-3 rounded-xl border border-fair-200 bg-fair-50 px-3 py-2 text-xs font-semibold leading-4 text-fair-900" role="status">
-          This older tip has not been checked with the current rules. Edit it to run the automatic checks.
+          This older tip isn’t live. Edit it to submit it again.
         </p>
       )}
       {note.is_own_note && note.status === "rejected" && (
         <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
-          This tip isn’t live. Review it and save to run the automatic checks again.
+          This tip isn’t live. Review the details and save to try again.
         </p>
       )}
       {note.is_own_note && note.status === "hidden" && (
         <p className="mt-3 rounded-xl border border-alert-100 bg-alert-50 px-3 py-2 text-xs font-semibold leading-4 text-alert-900" role="status">
-          This tip was hidden after reports. Update a detail and save to run the automatic checks again.
+          This tip was hidden after reports. Update a detail and save to share it again.
         </p>
       )}
       {(note.price !== null || note.store_name) && (
@@ -298,7 +298,7 @@ function NoteComposer({
       return;
     }
     if (!storeId || !price.trim() || !observedOn) {
-      setError("Add the supermarket, price and date so the system can check your tip automatically.");
+      setError("Add the supermarket, price and date for your tip.");
       return;
     }
     setError(null);
@@ -364,17 +364,17 @@ function NoteComposer({
               ref={dialogRef}
               className="dd-bottom-sheet dd-bottom-sheet-surface fixed inset-x-0 bottom-0 z-[61] mx-auto flex max-h-[92dvh] w-full max-w-[480px] flex-col overflow-hidden rounded-t-3xl border border-stone-200 outline-none"
             >
-              <div className="dd-bottom-sheet-titlebar relative flex h-16 flex-shrink-0 items-center justify-center border-b border-stone-100 px-5">
+              <div className="dd-bottom-sheet-titlebar relative flex h-16 flex-shrink-0 items-center justify-start border-b border-stone-100 px-5 pr-16">
                 <button
                   type="button"
                   onClick={closeComposerSheet}
                   disabled={submitting || removing}
                   aria-label={editingNote ? "Close edit shopper tip" : "Close share a shopper tip"}
-                  className="dd-bottom-sheet-close absolute left-4 top-1/2 -translate-y-1/2 cursor-pointer text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="dd-bottom-sheet-close absolute right-4 top-1/2 -translate-y-1/2 cursor-pointer text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
-                <h2 id="community-note-composer-title" className="dd-type-sheet-title text-stone-900">{editingNote ? "Edit your shopper tip" : "Share a shopper tip"}</h2>
+                <h2 id="community-note-composer-title" className="dd-type-sheet-title text-left text-stone-900">{editingNote ? "Edit your shopper tip" : "Share a shopper tip"}</h2>
               </div>
 
               <CompactProductInfoCard
@@ -404,8 +404,8 @@ function NoteComposer({
                     <p className="text-lg font-extrabold text-stone-900">{editingNote ? "Your updated tip is live." : "Your tip is live."}</p>
                     <p className="mt-2 text-sm leading-5 text-stone-600">
                       {editingNote
-                        ? "It passed the automatic checks. Helpful votes were reset for this update."
-                        : "It passed automated safety checks. Prices are shopper-reported and are not independently verified."}
+                        ? "Helpful votes were reset for this update."
+                        : "Prices are shopper-reported and have not been independently verified."}
                     </p>
                   </div>
                   <button type="button" onClick={closeComposerSheet} className="dd-btn dd-btn-primary min-h-14 w-full cursor-pointer">Done</button>
@@ -420,10 +420,10 @@ function NoteComposer({
                         </span>
                         <div className="min-w-0">
                           <h3 id="community-note-tip-heading" className="dd-type-section text-stone-900">{editingNote ? "Update your tip" : "Your tip"}</h3>
-                      <p id="community-note-composer-description" className="mt-1 dd-type-secondary text-stone-500">{editingNote ? "Changes are checked automatically before the tip is shown again." : "Share the price and where and when you saw it. The system checks every tip automatically."}</p>
+                          <p id="community-note-composer-description" className="mt-1 dd-type-secondary text-stone-500">{editingNote ? "Update the price, where you saw it and when." : "Share the price, where you saw it and when."}</p>
                         </div>
                       </div>
-                  <label htmlFor="community-note-body" className="mt-4 block dd-type-control text-stone-700">Extra detail <span className="font-normal text-stone-400">(optional)</span></label>
+                      <label htmlFor="community-note-body" className="mt-4 block dd-type-control text-stone-700">Extra detail <span className="font-normal text-stone-400">(optional)</span></label>
                       <textarea
                         id="community-note-body"
                         maxLength={500}
@@ -446,7 +446,7 @@ function NoteComposer({
                         </span>
                         <div className="min-w-0">
                           <h3 id="community-note-evidence-heading" className="dd-type-section text-stone-900">Price details</h3>
-                          <p id="community-note-evidence-description" className="mt-1 dd-type-secondary text-stone-500">Supermarket, price and date are required so the tip can be checked and published automatically.</p>
+                          <p id="community-note-evidence-description" className="mt-1 dd-type-secondary text-stone-500">Supermarket, price and date are required.</p>
                         </div>
                       </div>
                       <div className="mt-4 min-w-0 space-y-4">
@@ -486,10 +486,8 @@ function NoteComposer({
                       </div>
                     </fieldset>
 
-                    <div className="mt-6 space-y-3">
-                      {error && <p id="community-note-form-error" ref={errorRef} tabIndex={-1} className="text-sm font-semibold leading-5 text-alert-600 outline-none" role="alert">{error}</p>}
-                      <p className="dd-type-secondary text-stone-500">Use an email-confirmed account. New tips appear immediately after checks—nothing waits in a review queue. Official supermarket links are okay; avoid private contact details, threats, explicit abuse, and repeated spam.</p>
-                    </div>
+                    {error && <p id="community-note-form-error" ref={errorRef} tabIndex={-1} className="mt-6 text-sm font-semibold leading-5 text-alert-600 outline-none" role="alert">{error}</p>}
+                    <p className="mt-6 dd-type-secondary text-stone-500">Official supermarket links are okay; avoid private contact details, threats, explicit abuse, and repeated spam.</p>
                   </div>
                   <div className="dd-sheet-cta-footer flex-shrink-0 border-t border-stone-100 bg-white/95 px-5 pt-3">
                     {editingNote && removeConfirmOpen ? (
