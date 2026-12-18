@@ -312,7 +312,7 @@ function NewSpecialsModal({
               className={`dd-bottom-sheet dd-bottom-sheet-surface fixed inset-x-4 top-2 bottom-2 mx-auto flex h-auto max-h-none w-auto max-w-[27rem] translate-y-0 flex-col overflow-y-auto rounded-3xl border border-stone-200 shadow-2xl ${(showQuiz && displayedQuizCase) || showShowdown || dailyGamesOnly ? "p-0" : "px-5 pb-6 pt-4"}`}
             >
               <div className={isGameScreen
-                ? "sticky top-0 z-40 flex h-16 shrink-0 items-center justify-center border-b border-stone-200 bg-[var(--color-paper)] px-16"
+                ? `sticky top-0 z-40 flex h-16 shrink-0 items-center border-b border-stone-200 bg-[var(--color-paper)] pr-16 ${showQuiz && !gameOnly && !dailyGamesOnly ? "pl-16" : "pl-5"}`
                 : "pointer-events-none sticky top-0 z-40 h-0"}>
                 {isGameScreen && <DetectiveRankBadge rankLabel={rankLabel} className="max-w-full" />}
                 {isGameScreen && showQuiz && !gameOnly && !dailyGamesOnly && (
