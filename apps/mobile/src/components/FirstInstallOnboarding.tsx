@@ -132,13 +132,11 @@ export default function FirstInstallOnboarding({
               quizCase={displayCase}
               accessToken={null}
               streakScope="first-install"
-              onBack={noop}
               onViewDeals={continueToReady}
               onDone={continueToReady}
               onAnswered={noop}
               onPlayed={noop}
               showViewDealsButton={false}
-              showBackButton={false}
               hideTopImage
               onboardingMode
             />

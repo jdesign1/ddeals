@@ -10,18 +10,17 @@ import { isQuizChallengeFresh } from "@/lib/daily-game-challenge";
 import { holdDailyGameAvailability, recheckDailyGameAvailability, requestDailyGameCatalogueRefresh } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
-import DetectiveRankBadge from "@/components/DetectiveRankBadge";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
 import { supabaseConfig } from "@/lib/config";
-import { useDetectiveRank } from "@/hooks/useDetectiveRank";
 
 interface SupermarketShowdownProps {
   showdownCase: SupermarketShowdownCase;
   accessToken: string | null;
   onDone: () => void;
   onPlayed: (showdownCase: SupermarketShowdownCase) => void;
+  onRankChanged?: () => void;
   initialChallenge?: DealDetectiveQuizChallenge;
 }
 
@@ -38,7 +37,7 @@ interface ShowdownPriceHistoryState {
 
 const PRICE_HISTORY_REVEAL_DELAY_MS = 1_700;
 
-function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlayed, initialChallenge }: SupermarketShowdownProps) {
+function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlayed, onRankChanged, initialChallenge }: SupermarketShowdownProps) {
   const [selectedDealKey, setSelectedDealKey] = useState<string | null>(null);
   const [pendingDealKey, setPendingDealKey] = useState<string | null>(null);
   const [showPriceHistory, setShowPriceHistory] = useState(false);
@@ -50,7 +49,6 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   const activeChallengeRef = useRef<DealDetectiveQuizChallenge | null>(initialChallenge ?? null);
   const prefersReducedMotion = useReducedMotion();
   const answered = selectedDealKey !== null;
-  const { rankLabel, refreshRank } = useDetectiveRank(accessToken);
   const selectedSide: DealDetectiveQuizSide | null = selectedDealKey === showdownCase.correctDealKey ? "left" : answered ? "right" : null;
   const cheaperStore = showdownCase.leftDeal.store;
   const cheaperPrice = showdownCase.leftDeal.price;
@@ -144,7 +142,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
         return;
       }
       setScoreResult(result);
-      refreshRank();
+      onRankChanged?.();
       onPlayed(showdownCase);
     } catch (error) {
       const message = error instanceof Error ? error.message : "We couldn’t save your answer right now.";
@@ -225,12 +223,7 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
   };
 
   return (
-    <div className="relative isolate flex min-h-full flex-1 flex-col px-5 pt-16" aria-busy={isSubmitting}>
-      {rankLabel && (
-        <div className="pointer-events-none sticky top-0 z-40 h-0">
-          <DetectiveRankBadge rankLabel={rankLabel} className="absolute left-0 top-3" />
-        </div>
-      )}
+    <div className="relative isolate flex min-h-0 flex-1 flex-col px-5 pt-3" aria-busy={isSubmitting}>
       {answered && !showPriceHistory && selectedSide === showdownCase.correctSide && (!accessToken || Boolean(scoreResult?.correct)) && <DealDetectiveConfetti key={selectedDealKey} />}
       <AnimatePresence mode="wait" initial={false}>
         {showPriceHistory ? (

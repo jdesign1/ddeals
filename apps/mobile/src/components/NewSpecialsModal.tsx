@@ -8,6 +8,8 @@ import type { DealFilter } from "@/lib/deal-filters";
 import BottomSheetPortal from "@/components/BottomSheetPortal";
 import DealDetectiveEntryCard from "@/components/DealDetectiveEntryCard";
 import DailyGamesMascotArtwork from "@/components/DailyGamesMascotArtwork";
+import DetectiveRankBadge from "@/components/DetectiveRankBadge";
+import { useDetectiveRank } from "@/hooks/useDetectiveRank";
 import type { LeaderboardEntry } from "@/components/DealDetectiveStreakLeaderboard";
 import MascotImage from "@/components/MascotImage";
 import type { DealDetectiveQuizCase, SupermarketShowdownCase } from "@/lib/deal-detective-quiz";
@@ -121,6 +123,9 @@ function NewSpecialsModal({
   const [consumedQuizCaseKey, setConsumedQuizCaseKey] = useState<string | null>(null);
   const hasNewSpecials = (summary?.total ?? 0) > 0;
   const hasRatedSpecials = (summary?.realDeals ?? 0) > 0 || (summary?.dodgyDeals ?? 0) > 0;
+  const isGameScreen = Boolean((showQuiz && displayedQuizCase) || (showShowdown && displayedShowdownCase));
+  const { rankLabel, refreshRank } = useDetectiveRank(open && (dailyGamesOnly || gameOnly || isGameScreen) ? accessToken : null);
+  const gameBackButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const streakBackButtonRef = useRef<HTMLButtonElement>(null);
   const quizTriggerRef = useRef<HTMLButtonElement>(null);
@@ -139,6 +144,12 @@ function NewSpecialsModal({
       ? readDealDetectiveStreak(detectiveStreakScope)
       : null
   ), [dailyGamesOnly, detectiveStreakScope, open, showQuiz, showShowdown, showStreakLeaderboard]);
+
+  useEffect(() => {
+    if (!open || !showQuiz || !displayedQuizCase || gameOnly || dailyGamesOnly) return;
+    const frame = window.requestAnimationFrame(() => gameBackButtonRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [open, showQuiz, displayedQuizCase, gameOnly, dailyGamesOnly]);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -300,7 +311,25 @@ function NewSpecialsModal({
               onClick={(event) => event.stopPropagation()}
               className={`dd-bottom-sheet dd-bottom-sheet-surface fixed inset-x-4 top-2 bottom-2 mx-auto flex h-auto max-h-none w-auto max-w-[27rem] translate-y-0 flex-col overflow-y-auto rounded-3xl border border-stone-200 shadow-2xl ${(showQuiz && displayedQuizCase) || showShowdown || dailyGamesOnly ? "p-0" : "px-5 pb-6 pt-4"}`}
             >
-              <div className="pointer-events-none sticky top-0 z-40 h-0">
+              <div className={isGameScreen
+                ? "sticky top-0 z-40 flex h-16 shrink-0 items-center justify-center border-b border-stone-200 bg-[var(--color-paper)] px-16"
+                : "pointer-events-none sticky top-0 z-40 h-0"}>
+                {isGameScreen && <DetectiveRankBadge rankLabel={rankLabel} className="max-w-full" />}
+                {isGameScreen && showQuiz && !gameOnly && !dailyGamesOnly && (
+                  <button
+                    ref={gameBackButtonRef}
+                    type="button"
+                    onClick={() => {
+                      setShowQuiz(false);
+                      setDisplayedQuizCase(null);
+                      window.requestAnimationFrame(() => quizTriggerRef.current?.focus());
+                    }}
+                    aria-label="Back"
+                    className="pointer-events-auto absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-white shadow-md transition-colors hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2"
+                  >
+                    <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+                  </button>
+                )}
                 {dailyGamesOnly && showStreakLeaderboard && (
                   <button
                     ref={streakBackButtonRef}
@@ -339,6 +368,7 @@ function NewSpecialsModal({
                     setDisplayedShowdownCase(null);
                   }}
                   onPlayed={onSupermarketShowdownPlayed}
+                  onRankChanged={refreshRank}
                 />
               ) : showQuiz && displayedQuizCase ? (
                 <DealDetectiveQuiz
@@ -346,20 +376,6 @@ function NewSpecialsModal({
                   quizCase={displayedQuizCase}
                   accessToken={accessToken}
                   streakScope={detectiveStreakScope}
-                  onBack={() => {
-                    if (dailyGamesOnly) {
-                      setShowQuiz(false);
-                      setDisplayedQuizCase(null);
-                      return;
-                    }
-                    if (gameOnly) {
-                      handleClose();
-                      return;
-                    }
-                    setShowQuiz(false);
-                    setDisplayedQuizCase(null);
-                    window.requestAnimationFrame(() => quizTriggerRef.current?.focus());
-                  }}
                   onViewDeals={() => {
                     if (gameOnly || !summary) {
                       handleClose();
@@ -379,7 +395,7 @@ function NewSpecialsModal({
                   onPlayed={() => onPlayed(displayedQuizCase)}
                   hideTopImage={dailyGamesOnly || gameOnly}
                   showViewDealsButton={false}
-                  showBackButton={!gameOnly && !dailyGamesOnly}
+                  onRankChanged={refreshRank}
                 />
               ) : dailyGamesOnly ? (
                 <AnimatePresence mode="wait" initial={false}>

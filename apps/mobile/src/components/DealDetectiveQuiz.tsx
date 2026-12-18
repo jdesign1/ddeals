@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, LockKeyhole, Star, X } from "lucide-react";
+import { Check, LockKeyhole, Star, X } from "lucide-react";
 import Image from "next/image";
 import WinkMascot from "@/components/WinkMascot";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -10,12 +10,10 @@ import { holdDailyGameAvailability, recheckDailyGameAvailability, requestDailyGa
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
-import DetectiveRankBadge from "@/components/DetectiveRankBadge";
 import PriceHistoryChart from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
 import { supabaseConfig } from "@/lib/config";
-import { useDetectiveRank } from "@/hooks/useDetectiveRank";
 import {
   issueDealDetectiveChallenge,
   submitDealDetectiveQuiz,
@@ -35,13 +33,12 @@ interface DealDetectiveQuizProps {
   quizCase: DealDetectiveQuizCase;
   accessToken: string | null;
   streakScope: string;
-  onBack: () => void;
   onViewDeals: () => void;
   onDone: () => void;
   onAnswered: () => void;
   onPlayed: () => void;
+  onRankChanged?: () => void;
   showViewDealsButton?: boolean;
-  showBackButton?: boolean;
   onboardingMode?: boolean;
   hideTopImage?: boolean;
   initialChallenge?: DealDetectiveQuizChallenge;
@@ -152,13 +149,12 @@ function DealDetectiveQuizContent({
   quizCase,
   accessToken,
   streakScope,
-  onBack,
   onViewDeals,
   onDone,
   onAnswered,
   onPlayed,
+  onRankChanged,
   showViewDealsButton = true,
-  showBackButton = true,
   onboardingMode = false,
   hideTopImage = false,
   initialChallenge,
@@ -176,7 +172,6 @@ function DealDetectiveQuizContent({
   const [mascotImageFailed, setMascotImageFailed] = useState(false);
   const isMascotImageReady = hideTopImage || isMascotImageLoaded;
   const prefersReducedMotion = useReducedMotion();
-  const backButtonRef = useRef<HTMLButtonElement>(null);
   const onboardingHeadingRef = useRef<HTMLHeadingElement>(null);
   const priceHistoryRevealTimeoutRef = useRef<number | null>(null);
   const activeChallengeRef = useRef<DealDetectiveQuizChallenge | null>(initialChallenge ?? null);
@@ -187,7 +182,6 @@ function DealDetectiveQuizContent({
     : (quizCase.left.kind === questionKind ? "left" : "right");
   const answered = selectedSide !== null;
   const correct = selectedSide === correctSide;
-  const { rankLabel, refreshRank } = useDetectiveRank(accessToken);
   const selectedCandidate = selectedSide === "left" ? quizCase.left : selectedSide === "right" ? quizCase.right : null;
   const onboardingPriceSummary = onboardingMode && selectedCandidate
     ? onboardingPriceStatement(selectedCandidate, selectedPriceHistory.points)
@@ -195,11 +189,6 @@ function DealDetectiveQuizContent({
   const isOnboardingHistory = onboardingMode && showPriceHistory && selectedCandidate !== null;
   const mascotAnimationKey = `${quizCase.caseNumber ?? "case"}-${questionKind}-${quizCase.left.dealKey}-${quizCase.right.dealKey}`;
   const streakCaseKey = `${dealDetectivePairKeyForCase(quizCase)}::${questionKind}`;
-
-  useEffect(() => {
-    if (!isMascotImageReady) return;
-    backButtonRef.current?.focus();
-  }, [isMascotImageReady]);
 
   useEffect(() => {
     if (onboardingMode && isMascotImageReady) onboardingHeadingRef.current?.focus();
@@ -261,14 +250,14 @@ function DealDetectiveQuizContent({
       activeChallengeRef.current = challenge;
       const result = await submitDealDetectiveQuiz(quizCase, side, accessToken, challenge.challenge_token);
       if (result.already_recorded) {
-        refreshRank();
+        onRankChanged?.();
         recordStreak(result.correct);
         onPlayed();
         onDone();
         return;
       }
       setScoreResult(result);
-      refreshRank();
+      onRankChanged?.();
       recordStreak(result.correct);
       onAnswered();
       onPlayed();
@@ -352,7 +341,7 @@ function DealDetectiveQuizContent({
   };
 
   return (
-    <div className="relative flex min-h-full flex-1 flex-col" aria-busy={!isMascotImageReady}>
+    <div className={`relative flex flex-1 flex-col ${onboardingMode ? "min-h-full" : "min-h-0"}`} aria-busy={!isMascotImageReady}>
       {!isMascotImageReady && <DealDetectiveQuizSkeleton />}
       <motion.div
         initial={false}
@@ -360,20 +349,9 @@ function DealDetectiveQuizContent({
         transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: "easeOut" }}
         aria-hidden={!isMascotImageReady}
         inert={!isMascotImageReady ? true : undefined}
-        className="relative flex min-h-full flex-1 flex-col"
+        className={`relative flex flex-1 flex-col ${onboardingMode ? "min-h-full" : "min-h-0"}`}
       >
       {correct && answered && (onboardingMode || !accessToken || Boolean(scoreResult?.correct)) && <DealDetectiveConfetti key={selectedSide} />}
-
-      {(showBackButton || rankLabel) && (
-        <div className="pointer-events-none sticky top-0 z-40 h-0">
-          {showBackButton && (
-            <button ref={backButtonRef} type="button" onClick={onBack} aria-label="Back" className="pointer-events-auto absolute left-3 top-3 inline-flex h-11 w-11 items-center justify-center rounded-full bg-ink-900 text-white shadow-md transition-colors hover:bg-ink-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink-600 focus-visible:ring-offset-2">
-              <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-            </button>
-          )}
-          <DetectiveRankBadge rankLabel={rankLabel} className={`absolute top-3 ${showBackButton ? "left-16" : "left-3"}`} />
-        </div>
-      )}
 
       <AnimatePresence mode="wait" initial={false}>
         {showPriceHistory && selectedCandidate ? (
@@ -384,7 +362,7 @@ function DealDetectiveQuizContent({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28, ease: "easeOut" }}
-              className="pt-14"
+              className="pt-3"
             >
               <CompactProductInfoCard
                 productName={selectedCandidate.product.name}
@@ -422,7 +400,7 @@ function DealDetectiveQuizContent({
         )}
       </AnimatePresence>
 
-      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-6" : "pt-20") : ""} ${hideTopImage && !showPriceHistory && !onboardingMode ? "justify-center" : ""}`}>
+      <div className={`flex flex-1 flex-col px-5 ${hideTopImage && (!showPriceHistory || onboardingMode) ? (onboardingMode ? "pt-6" : "pt-4") : ""} ${hideTopImage && !showPriceHistory && !onboardingMode ? "justify-center" : ""}`}>
         {!showPriceHistory ? (
           <div className="text-center">
             {onboardingMode && (
