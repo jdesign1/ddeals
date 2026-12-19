@@ -10,6 +10,7 @@ import { isQuizChallengeFresh } from "@/lib/daily-game-challenge";
 import { holdDailyGameAvailability, recheckDailyGameAvailability, requestDailyGameCatalogueRefresh } from "@/lib/daily-game-availability";
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
+import ButtonSpinner from "@/components/ButtonSpinner";
 import PriceHistoryChart, { ALL_STORES_VALUE, type PriceHistorySeries } from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
@@ -323,11 +324,6 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
                 Tap to pick an option
               </p>
             )}
-            {!answered && accessToken && (isSubmitting || saveError) && (
-              <p className={`mt-3 text-center dd-type-meta ${saveError ? "text-alert-700" : "text-stone-600"}`} role={saveError ? "alert" : "status"}>
-                {saveError ? `${saveError} Tap a store to try again.` : "Checking your answer…"}
-              </p>
-            )}
 
             <AnimatePresence>
               {answered && (
@@ -353,22 +349,20 @@ function SupermarketShowdownContent({ showdownCase, accessToken, onDone, onPlaye
         )}
       </AnimatePresence>
 
+      {accessToken && saveError && (
+        <div className="mt-3 flex flex-col items-center gap-1 text-center" role="alert">
+          <p className="dd-type-meta text-alert-700">{saveError}</p>
+          {selectedDealKey && !caseNeedsRefresh && (
+            <button type="button" onClick={() => void saveAnswer(selectedDealKey)} className="dd-type-meta dd-type-meta-strong text-ink-800 underline underline-offset-2">
+              Try saving again
+            </button>
+          )}
+        </div>
+      )}
       <div className="sticky bottom-0 z-30 -mx-5 mt-auto bg-[var(--color-paper)] px-5 pb-safe-sm pt-3">
-        <button type="button" disabled={!answered || isSubmitting} onClick={onDone} className="dd-btn dd-btn-primary min-h-12 w-full cursor-pointer disabled:cursor-default disabled:opacity-50">
-          {answered ? caseNeedsRefresh ? "Close and refresh case" : "Done" : "Choose a supermarket"}
+        <button type="button" disabled={!answered || isSubmitting} aria-busy={isSubmitting} onClick={onDone} className={`dd-btn dd-btn-primary flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 disabled:cursor-default ${isSubmitting ? "disabled:opacity-100!" : "disabled:opacity-50"}`}>
+          {isSubmitting ? <><ButtonSpinner className="h-5 w-5" />Checking answer…</> : answered ? caseNeedsRefresh ? "Close and refresh case" : "Done" : "Choose a supermarket"}
         </button>
-        {accessToken && (isSubmitting || saveError) && (
-          <div className="mt-2 flex flex-col items-center gap-1 text-center" role={saveError ? "alert" : "status"}>
-            <p className={`dd-type-meta ${saveError ? "text-alert-700" : "text-stone-600"}`}>
-              {saveError ?? "Saving your score…"}
-            </p>
-            {saveError && selectedDealKey && !caseNeedsRefresh && (
-              <button type="button" onClick={() => void saveAnswer(selectedDealKey)} className="dd-type-meta dd-type-meta-strong text-ink-800 underline underline-offset-2">
-                Try saving again
-              </button>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

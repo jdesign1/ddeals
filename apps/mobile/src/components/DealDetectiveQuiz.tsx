@@ -10,6 +10,7 @@ import { holdDailyGameAvailability, recheckDailyGameAvailability, requestDailyGa
 import DailyGameFreshnessGate from "@/components/DailyGameFreshnessGate";
 import CompactProductInfoCard from "@/components/CompactProductInfoCard";
 import DealDetectiveConfetti from "@/components/DealDetectiveConfetti";
+import ButtonSpinner from "@/components/ButtonSpinner";
 import PriceHistoryChart from "@/components/PriceHistoryChart";
 import ProductImage from "@/components/ProductImage";
 import StoreLogoBadge from "@/components/StoreLogoBadge";
@@ -478,11 +479,9 @@ function DealDetectiveQuizContent({
                   : accessToken
                     ? scoreResult
                       ? "Answer saved."
-                      : isSubmitting
-                        ? "Saving your score…"
-                        : saveError
-                          ? "Your answer is shown, but the score hasn’t saved yet."
-                          : ""
+                      : saveError
+                        ? "Your answer is shown, but the score hasn’t saved yet."
+                        : ""
                     : <><LockKeyhole className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Sign in to save your detective score.</>}
               </p>
             </motion.div>
@@ -555,12 +554,10 @@ function DealDetectiveQuizContent({
             </motion.div>
           )}
         </AnimatePresence>
-        {!onboardingMode && accessToken && (isSubmitting || saveError) && (
-          <div className="mt-3 flex flex-col items-center gap-2 text-center" role={saveError ? "alert" : "status"}>
-            <p className={`dd-type-meta ${saveError ? "text-alert-700" : "text-stone-600"}`}>
-              {saveError ?? "Saving your score…"}
-            </p>
-            {saveError && selectedSide && !caseNeedsRefresh && (
+        {!onboardingMode && accessToken && saveError && (
+          <div className="mt-3 flex flex-col items-center gap-2 text-center" role="alert">
+            <p className="dd-type-meta text-alert-700">{saveError}</p>
+            {selectedSide && !caseNeedsRefresh && (
               <button type="button" onClick={() => void saveAnswer(selectedSide)} className="dd-type-meta dd-type-meta-strong text-ink-800 underline underline-offset-2">
                 Try saving again
               </button>
@@ -571,8 +568,8 @@ function DealDetectiveQuizContent({
 
         {showViewDealsButton ? (
           <div className="sticky bottom-0 z-30 -mx-5 mt-auto bg-[var(--color-paper)] px-5 pb-6 pt-3">
-            <button type="button" disabled={answered && isSubmitting} onClick={answered ? onDone : onViewDeals} className="dd-btn dd-btn-primary min-h-14 w-full cursor-pointer disabled:cursor-default disabled:opacity-60">
-              {answered ? caseNeedsRefresh ? "Close and refresh case" : "Close case" : "Skip to new deals"}
+            <button type="button" disabled={isSubmitting} aria-busy={isSubmitting} onClick={answered ? onDone : onViewDeals} className="dd-btn dd-btn-primary flex min-h-14 w-full cursor-pointer items-center justify-center gap-2 disabled:cursor-default disabled:opacity-100!">
+              {isSubmitting ? <><ButtonSpinner className="h-5 w-5" />Checking answer…</> : answered ? caseNeedsRefresh ? "Close and refresh case" : "Close case" : "Skip to new deals"}
             </button>
             {!showPriceHistory && <p className="mt-2 text-center dd-type-meta dd-type-meta-strong text-stone-500">Case #{quizCase.caseNumber ?? 1}</p>}
           </div>
@@ -590,14 +587,15 @@ function DealDetectiveQuizContent({
                     key="close-case"
                     type="button"
                     disabled={isSubmitting}
+                    aria-busy={isSubmitting}
                     onClick={onDone}
                     initial={{ opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.98 }}
                     transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: "easeOut" }}
-                    className="dd-btn dd-btn-primary absolute inset-0 w-full cursor-pointer disabled:cursor-default disabled:opacity-60"
+                    className="dd-btn dd-btn-primary absolute inset-0 flex w-full cursor-pointer items-center justify-center gap-2 disabled:cursor-default disabled:opacity-100!"
                   >
-                    {caseNeedsRefresh ? "Close and refresh case" : "Close case"}
+                    {isSubmitting ? <><ButtonSpinner className="h-5 w-5" />Checking answer…</> : caseNeedsRefresh ? "Close and refresh case" : "Close case"}
                   </motion.button>
                 ) : (
                   <motion.p
